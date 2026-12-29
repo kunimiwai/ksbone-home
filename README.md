@@ -73,21 +73,22 @@ docker compose up -d postgres
 
 The Compose service exposes PostgreSQL on host port `5441` and uses a named local-only volume. Do not point it at a shared or production database.
 
-Apply the initial migration and synthetic local seed (uses `DATABASE_URL` from `apps/api/.env`):
+Apply database migrations and synthetic local seed (uses `DATABASE_URL` from `apps/api/.env`):
 
 ```bash
 pnpm --filter @ksbone/api db:deploy
 pnpm --filter @ksbone/api db:seed
 ```
 
-Run the database migration and integrity tests against an explicit local `DATABASE_URL` (seed and tests refuse non-local database hosts):
+Run the database integrity and authentication/RBAC tests against an explicit local `DATABASE_URL` (seed and tests refuse non-local database hosts):
 
 ```powershell
 $env:DATABASE_URL = "postgresql://ksbone:local_only_change_me@localhost:5441/ksbone_home_dev?schema=public"
+$env:JWT_ACCESS_SECRET = "local_test_only_jwt_secret_0123456789abcdef0123456789abcdef"
 pnpm --filter @ksbone/api test
 ```
 
-See `docs/engineering/PHASE_1_DATABASE_FOUNDATION.md` for schema decisions and stakeholder-blocked items.
+See `docs/engineering/PHASE_1_DATABASE_FOUNDATION.md` for schema decisions and `docs/engineering/PHASE_2_IDENTITY_AUTH.md` for authentication, sessions, RBAC, and stakeholder-blocked items.
 
 ### 4. Validate and start
 
@@ -112,7 +113,7 @@ pnpm --filter @ksbone/mobile dev
 
 ## Current implementation boundary
 
-The repository is ready as a **development foundation**, not as a complete product. The active API contains an initial identity/session and booking-request scaffold plus a Prisma schema. Mobile and web are application shells. Clinical documentation, role-specific workflows, full object-level authorization, session refresh/revocation lifecycle, reviewed database migrations, payment integration, production observability, backup/restore, and operational workflows remain to be implemented and tested.
+The repository is ready as a **development foundation**, not as a complete product. The active API implements reviewed migrations, Argon2id authentication, JWT access tokens with database-backed refresh rotation/reuse detection and revocation, global server-side RBAC and resource-ownership policies on implemented routes, audit logging, and basic per-process rate limiting. Mobile and web are application shells. MFA/OTP, account recovery, distributed rate limiting, break-glass clinical access, FAT payment-reference-only and MANAGEMENT aggregate views, clinical documentation, payment integration, production observability, backup/restore, and operational workflows remain to be implemented and tested (see `docs/engineering/PHASE_2_IDENTITY_AUTH.md`).
 
 ## Safety and readiness
 

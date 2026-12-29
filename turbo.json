@@ -7,7 +7,12 @@
     "typecheck": { "dependsOn": ["^typecheck"] },
     "test": {
       "cache": false,
-      "passThroughEnv": ["DATABASE_URL"]
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "JWT_ACCESS_SECRET",
+        "REFRESH_TOKEN_TTL_SECONDS",
+        "JWT_ACCESS_TTL_SECONDS"
+      ]
     }
   }
 }
