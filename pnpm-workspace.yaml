@@ -1,3 +1,22 @@
 packages:
-  - "apps/*"
-  - "packages/*"
+  - 'apps/*'
+  - 'packages/*'
+
+# Explicit 24h supply-chain quarantine (also enforced by pnpm 12 defaults).
+minimumReleaseAge: 1440
+
+allowBuilds:
+  # Only funding banner postinstall; no native build required.
+  '@nestjs/core': false
+  '@prisma/client': true
+  '@prisma/engines': true
+  argon2: true
+  prisma: true
+
+# Keep resolution on patched versions published outside pnpm's 24h minimumReleaseAge window.
+# Each version is published before 2026-12-28T00:00:00Z and satisfies its dependents' ranges.
+overrides:
+  get-intrinsic: 1.3.1
+  iconv-lite: 0.4.24
+  node-forge: 1.5.0
+  shell-quote: 1.12.0
