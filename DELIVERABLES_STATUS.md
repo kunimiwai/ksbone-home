@@ -2,28 +2,34 @@
 
 Last update: 29 December 2026.
 
-## Imported into GitHub main
-- Root pnpm/Turborepo workspace configuration and local PostgreSQL Compose file.
-- `apps/api`: NestJS health-check scaffold and package configuration.
-- `apps/mobile`: Expo Router mobile shell.
-- `apps/web`: Next.js back-office shell.
-- `packages/contracts`: six-role constants and shared role types.
+## Committed to GitHub main
+- pnpm/Turborepo monorepo root configuration and local PostgreSQL Compose.
+- `apps/api`: NestJS health endpoint and API package scaffold.
+- `apps/mobile`: Expo Router mobile shell for CUSTOMER/FISIOTERAPIS.
+- `apps/web`: Next.js back-office shell for ADMIN/FAT/MANAGEMENT/SUPERADMIN.
+- `packages/contracts`: six role constants and shared role types.
 - `packages/tsconfig`: shared TypeScript base.
 - `docs/engineering`: architecture decisions and implementation status.
-- `reference/phase-2-identity`: preserved Phase 2 Prisma/authentication/access-control source snapshot and acceptance/security notes.
+- `docs/specification`: product requirements, architecture, logical data design, RBAC, API resource map, workflows, security/privacy, acceptance criteria, operating/pricing assumptions, roadmap, design system, integration decisions and pilot/support plan.
+- `reference/phase-2-identity`: preserved Phase 2 Prisma/authentication/access-control snapshot for review; not wired into active API.
+- `.github/workflows/ci.yml`: initial install and typecheck workflow.
 
-## Not yet imported / pending
-- Full Specification Pack v1 documents (PRD, architecture, database design, RBAC, API contract, workflows, security policy, pricing, marketing, roadmap, acceptance criteria, open decisions, design system, Basecamp handoff) are not yet organized under `docs/specification`.
-- CI workflow and all original root scaffold metadata need a final inventory check.
-- Phase 2 identity implementation has not been integrated into active `apps/api`.
+## Not yet delivered
+- Full original 72-file ZIP contents have not been byte-for-byte imported. Current repository contains a reconstructed, documented foundation rather than a verified extraction of every original artifact.
+- Original detailed Specification Pack and Basecamp handoff have not been recovered/imported verbatim.
+- Active API authentication, business modules, Prisma schema/migrations and database integration are not implemented.
+- Mobile and web remain starter shells; no booking, clinical, finance or management screens are implemented.
+- CI workflow has been corrected for pnpm version selection and absent lockfile cache; latest run is pending verification.
 
-## Known implementation limitations
-- Active API only exposes a health endpoint; no authentication or business endpoints.
-- Mobile and web are visual starter shells only.
-- Shared role constants are descriptive, not authorization enforcement.
-- Prisma schema/migrations are not configured in active API.
-- Phase 2 snapshot is reference-only: its session tokenHash stores tokenId rather than a hash; domain guard is not wired globally; no tests, refresh-token rotation, MFA/OTP, throttling, account recovery, or object-level authorization.
-- No build, typecheck, integration, E2E, security, or restore tests have been run in this environment.
+## Security/integration limitations
+- Phase 2 identity is reference-only. Its `AuthSession.tokenHash` stores tokenId rather than a cryptographic hash; domain guard is not globally wired; no refresh-token rotation, MFA/OTP, throttling, recovery or object-level authorization tests.
+- No real patient data, production credentials or production database may be used.
+- Pricing, clinical protocols, consent/legal text, provider choices and service policies remain subject to management, clinical and legal approval.
 
-## Readiness
-**PARTIAL — repository source scaffold imported; not validated and not safe for real patient or production use.**
+## Validation status
+- GitHub repository file existence verified for active API, mobile, web, contracts, specification and reference snapshot.
+- CI build/typecheck result: pending; no local install/build/test was executed in this session.
+- No production deployment, security audit, clinical UAT, backup restore drill or operational acceptance has been performed.
+
+## Overall readiness
+**PARTIAL — repository foundation and specification draft are committed. Not production-ready and not approved for real patient data.**
