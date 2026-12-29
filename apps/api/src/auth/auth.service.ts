@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -32,6 +33,7 @@ function positiveInt(value: unknown, fallback: number): number {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private dummyHashPromise = argon2.hash('timing-equalizer-dummy-password', {
     type: argon2.argon2id,
   });
@@ -195,6 +197,25 @@ export class AuthService {
     return this.toTokenResponse(accessToken, rawRefresh, user);
   }
 
+  // Deny/reuse paths must still deny and revoke even when audit storage fails.
+  private async recordAuditBestEffort(entry: {
+    actorId?: string | null;
+    action: string;
+    resourceType: string;
+    resourceId?: string | null;
+    metadata?: Record<string, unknown>;
+  }): Promise<void> {
+    try {
+      await this.audit.record(entry);
+    } catch (error) {
+      this.logger.error(
+        `Audit write failed for ${entry.action}: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    }
+  }
+
   async refresh(rawToken: string, _meta?: { userAgent?: string }) {
     const hash = createHash('sha256').update(rawToken).digest('hex');
     const session = await this.db.authSession.findUnique({
@@ -215,7 +236,7 @@ export class AuthService {
           where: { id: reused.id },
           data: { revokedAt: new Date() },
         });
-        await this.audit.record({
+        await this.recordAuditBestEffort({
           actorId: reused.userId,
           action: 'AUTH_TOKEN_REUSE',
           resourceType: 'AuthSession',
@@ -225,7 +246,7 @@ export class AuthService {
         throw invalid();
       }
 
-      await this.audit.record({
+      await this.recordAuditBestEffort({
         actorId: null,
         action: 'AUTH_REFRESH_FAILED',
         resourceType: 'AuthSession',
@@ -236,7 +257,7 @@ export class AuthService {
     }
 
     if (session.revokedAt) {
-      await this.audit.record({
+      await this.recordAuditBestEffort({
         actorId: session.userId,
         action: 'AUTH_REFRESH_FAILED',
         resourceType: 'AuthSession',
@@ -247,7 +268,7 @@ export class AuthService {
     }
 
     if (session.expiresAt <= new Date()) {
-      await this.audit.record({
+      await this.recordAuditBestEffort({
         actorId: session.userId,
         action: 'AUTH_REFRESH_FAILED',
         resourceType: 'AuthSession',
@@ -262,7 +283,7 @@ export class AuthService {
         where: { id: session.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      await this.audit.record({
+      await this.recordAuditBestEffort({
         actorId: session.userId,
         action: 'AUTH_REFRESH_FAILED',
         resourceType: 'AuthSession',
@@ -273,6 +294,8 @@ export class AuthService {
     }
 
     const { rawRefresh: newRaw, tokenHash: newHash } = this.newRefreshToken();
+    // Sign before CAS so a signing failure never leaves an undelivered rotation committed.
+    const accessToken = await this.signAccess(session.user, session.id);
     const res = await this.db.authSession.updateMany({
       where: { id: session.id, tokenHash: hash, revokedAt: null },
       data: {
@@ -287,7 +310,7 @@ export class AuthService {
         where: { id: session.id },
         data: { revokedAt: new Date() },
       });
-      await this.audit.record({
+      await this.recordAuditBestEffort({
         actorId: session.userId,
         action: 'AUTH_TOKEN_REUSE',
         resourceType: 'AuthSession',
@@ -297,14 +320,33 @@ export class AuthService {
       throw invalid();
     }
 
-    const accessToken = await this.signAccess(session.user, session.id);
-    await this.audit.record({
-      actorId: session.user.id,
-      action: 'AUTH_TOKEN_REFRESH',
-      resourceType: 'AuthSession',
-      resourceId: session.id,
-      metadata: {},
-    });
+    try {
+      await this.audit.record({
+        actorId: session.user.id,
+        action: 'AUTH_TOKEN_REFRESH',
+        resourceType: 'AuthSession',
+        resourceId: session.id,
+        metadata: {},
+      });
+    } catch {
+      // Fail closed after committed rotation: never restore old tokenHash (would
+      // re-enable old token), and never return tokens that lack their audit event.
+      // Only SHA-256 of the undelivered newRaw is in DB, so revoking makes it unusable.
+      await this.db.authSession
+        .updateMany({
+          where: { id: session.id },
+          data: { revokedAt: new Date() },
+        })
+        .catch(() => undefined);
+      await this.recordAuditBestEffort({
+        actorId: session.user.id,
+        action: 'AUTH_REFRESH_FAILED',
+        resourceType: 'AuthSession',
+        resourceId: session.id,
+        metadata: { reason: 'POST_ROTATION_FAILURE' },
+      });
+      throw invalid();
+    }
 
     return this.toTokenResponse(accessToken, newRaw, session.user);
   }

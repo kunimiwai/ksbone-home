@@ -66,15 +66,18 @@ function sanitizeMetadata(
 export class AuditService {
   constructor(private db: PrismaService) {}
 
-  async record(entry: {
-    actorId?: string | null;
-    action: string;
-    resourceType: string;
-    resourceId?: string | null;
-    metadata?: Record<string, unknown>;
-  }): Promise<void> {
+  async record(
+    entry: {
+      actorId?: string | null;
+      action: string;
+      resourceType: string;
+      resourceId?: string | null;
+      metadata?: Record<string, unknown>;
+    },
+    client: Prisma.TransactionClient = this.db,
+  ): Promise<void> {
     const metadata = sanitizeMetadata(entry.metadata);
-    await this.db.auditEvent.create({
+    await client.auditEvent.create({
       data: {
         actorId: entry.actorId ?? null,
         action: entry.action,
