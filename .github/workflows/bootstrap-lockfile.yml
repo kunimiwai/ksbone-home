@@ -1,0 +1,51 @@
+name: Bootstrap pnpm lockfile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bootstrap-pnpm-lockfile
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: Generate and propose pnpm lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Generate lockfile without installing packages or running lifecycle scripts
+        run: pnpm install --lockfile-only --ignore-scripts
+
+      - name: Create lockfile pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/pnpm-lockfile
+          delete-branch: true
+          commit-message: "chore(deps): add pnpm lockfile"
+          title: "chore(deps): add reproducible pnpm lockfile"
+          body: |
+            ## Summary
+            - Generate the workspace lockfile with the repository-declared pnpm version.
+            - Use lockfile-only mode and disable lifecycle scripts.
+
+            ## Validation
+            - CI will run against this pull request.
+            - Merge only after CI passes.
+          add-paths: pnpm-lock.yaml
