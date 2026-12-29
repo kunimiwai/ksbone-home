@@ -16,37 +16,40 @@ export class UsersService {
   ) {}
 
   async changeRole(actor: AuthPrincipal, targetId: string, role: UserRole) {
-    const target = await this.db.user.findUnique({
-      where: { id: targetId },
-    });
-    if (!target) throw new NotFoundException();
+    return this.db.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: targetId },
+      });
+      if (!target) throw new NotFoundException();
 
-    await this.policy.assertUserAdminAccess(
-      { id: actor.id, role: actor.role },
-      { id: target.id, role: target.role },
-      'role',
-      role,
-    );
+      await this.policy.assertUserAdminAccess(
+        { id: actor.id, role: actor.role },
+        { id: target.id, role: target.role },
+        'role',
+        role,
+      );
 
-    await this.db.user.update({
-      where: { id: target.id },
-      data: { role },
-    });
-    await this.db.authSession.updateMany({
-      where: { userId: target.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    await this.audit.record({
-      actorId: actor.id,
-      action: 'USER_ROLE_CHANGED',
-      resourceType: 'User',
-      resourceId: target.id,
-      metadata: { fromRole: target.role, toRole: role },
-    });
+      const updated = await tx.user.update({
+        where: { id: target.id },
+        data: { role },
+        select: SAFE_USER_SELECT,
+      });
+      await tx.authSession.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'USER_ROLE_CHANGED',
+          resourceType: 'User',
+          resourceId: target.id,
+          metadata: { fromRole: target.role, toRole: role },
+        },
+        tx,
+      );
 
-    return this.db.user.findUnique({
-      where: { id: target.id },
-      select: SAFE_USER_SELECT,
+      return updated;
     });
   }
 
@@ -55,38 +58,41 @@ export class UsersService {
     targetId: string,
     status: UserStatus,
   ) {
-    const target = await this.db.user.findUnique({
-      where: { id: targetId },
-    });
-    if (!target) throw new NotFoundException();
-
-    await this.policy.assertUserAdminAccess(
-      { id: actor.id, role: actor.role },
-      { id: target.id, role: target.role },
-      'status',
-    );
-
-    await this.db.user.update({
-      where: { id: target.id },
-      data: { status },
-    });
-    if (status !== 'ACTIVE') {
-      await this.db.authSession.updateMany({
-        where: { userId: target.id, revokedAt: null },
-        data: { revokedAt: new Date() },
+    return this.db.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: targetId },
       });
-    }
-    await this.audit.record({
-      actorId: actor.id,
-      action: 'USER_STATUS_CHANGED',
-      resourceType: 'User',
-      resourceId: target.id,
-      metadata: { fromStatus: target.status, toStatus: status },
-    });
+      if (!target) throw new NotFoundException();
 
-    return this.db.user.findUnique({
-      where: { id: target.id },
-      select: SAFE_USER_SELECT,
+      await this.policy.assertUserAdminAccess(
+        { id: actor.id, role: actor.role },
+        { id: target.id, role: target.role },
+        'status',
+      );
+
+      const updated = await tx.user.update({
+        where: { id: target.id },
+        data: { status },
+        select: SAFE_USER_SELECT,
+      });
+      if (status !== 'ACTIVE') {
+        await tx.authSession.updateMany({
+          where: { userId: target.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'USER_STATUS_CHANGED',
+          resourceType: 'User',
+          resourceId: target.id,
+          metadata: { fromStatus: target.status, toStatus: status },
+        },
+        tx,
+      );
+
+      return updated;
     });
   }
 }
