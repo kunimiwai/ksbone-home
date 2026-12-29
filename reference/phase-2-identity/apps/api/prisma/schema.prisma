@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  FISIOTERAPIS
+  ADMIN
+  FAT
+  MANAGEMENT
+  SUPERADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum AuditDomain {
+  IDENTITY
+  CLINICAL
+  FINANCE
+  OPERATIONS
+  SYSTEM
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  VOID
+}
+
+model User {
+  id                 String       @id @default(uuid()) @db.Uuid
+  email              String       @unique
+  phone              String?      @unique
+  fullName           String
+  passwordHash       String
+  role               UserRole
+  status             UserStatus   @default(PENDING)
+  emailVerifiedAt    DateTime?
+  phoneVerifiedAt    DateTime?
+  lastLoginAt        DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  sessions           AuthSession[]
+  auditEvents        AuditEvent[] @relation("AuditActor")
+  patient            Patient?
+  physiotherapist    Physiotherapist?
+
+  @@index([role, status])
+}
+
+model AuthSession {
+  id                 String    @id @default(uuid()) @db.Uuid
+  userId             String    @db.Uuid
+  tokenId            String    @unique
+  tokenHash          String
+  expiresAt          DateTime
+  revokedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  ipAddress          String?
+  userAgent          String?
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Patient {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @db.Uuid
+  dateOfBirth        DateTime?
+  emergencyContact   String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consents           PatientConsent[]
+}
+
+model PatientConsent {
+  id                 String   @id @default(uuid()) @db.Uuid
+  patientId          String   @db.Uuid
+  consentType        String
+  documentVersion    String
+  acceptedAt         DateTime
+  revokedAt          DateTime?
+  patient            Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, consentType])
+}
+
+model Physiotherapist {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @db.Uuid
+  registrationNo     String?  @unique
+  credentialVerified Boolean  @default(false)
+  serviceArea        String?
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PaymentRecord {
+  id                 String        @id @default(uuid()) @db.Uuid
+  customerUserId     String        @db.Uuid
+  bookingReference   String?
+  amountIdr          Int
+  currency           String        @default("IDR")
+  status             PaymentStatus @default(PENDING)
+  provider           String?
+  providerReference  String?       @unique
+  paidAt             DateTime?
+  createdAt          DateTime      @default(now())
+
+  @@index([customerUserId, createdAt])
+  @@index([status, createdAt])
+}
+
+model AuditEvent {
+  id                 String      @id @default(uuid()) @db.Uuid
+  actorUserId        String?     @db.Uuid
+  domain             AuditDomain
+  action             String
+  resourceType       String
+  resourceId         String?
+  outcome            String
+  ipAddress          String?
+  userAgent          String?
+  metadata           Json?
+  createdAt          DateTime    @default(now())
+  actor              User?       @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([domain, createdAt])
+  @@index([resourceType, resourceId])
+}
