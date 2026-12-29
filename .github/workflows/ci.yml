@@ -65,7 +65,8 @@ jobs:
           DATABASE_URL: postgresql://ksbone:local_only_change_me@localhost:5432/ksbone_ci?schema=public
         run: pnpm --filter @ksbone/api db:seed
 
-      - name: Run database migration and integrity tests
+      - name: Run database and auth tests
         env:
           DATABASE_URL: postgresql://ksbone:local_only_change_me@localhost:5432/ksbone_ci?schema=public
+          JWT_ACCESS_SECRET: ci_test_only_jwt_secret_0123456789abcdef0123456789abcdef
         run: pnpm --filter @ksbone/api test
