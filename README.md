@@ -2,41 +2,92 @@
 
 Platform home-visit physiotherapy and rehabilitation for KS Bone Wellness.
 
-## Architecture
-- **Mobile:** React Native + Expo for CUSTOMER and FISIOTERAPIS.
-- **Web back-office:** Next.js for ADMIN, FAT, MANAGEMENT, SUPERADMIN.
-- **API:** NestJS.
-- **Data:** PostgreSQL; Prisma integration is pending in the active API.
+## Product surfaces
+- **Mobile (Expo / React Native):** CUSTOMER and FISIOTERAPIS.
+- **Web back-office (Next.js):** ADMIN, FAT, MANAGEMENT, SUPERADMIN.
+- **API (NestJS):** shared application API.
+- **Data:** PostgreSQL with Prisma ORM.
 - **Workspace:** pnpm + Turborepo monorepo.
 
 ## Repository map
 ```text
 apps/
-  api/       NestJS health-check foundation
-  mobile/    Expo Router mobile shell
-  web/       Next.js back-office shell
+  api/       NestJS API, Prisma schema, initial identity and booking foundation
+  mobile/    Expo Router mobile application shell
+  web/       Next.js back-office application shell
 packages/
   contracts/ Shared role constants and types
   tsconfig/  Shared TypeScript configuration
 docs/
   engineering/   Architecture decisions and implementation status
-  specification/ Product and operational specifications (being organized)
+  specification/ Product, technical, security, and operational specifications
 reference/
-  phase-2-identity/ Preserved Phase 2 identity implementation snapshot
+  phase-2-identity/ Preserved reference snapshot; not the active auth implementation
+.github/
+  workflows/ CI validation
+  ISSUE_TEMPLATE/ Issue forms
 ```
 
-## Quick start
-Requirements: Node.js 22+ and pnpm 10+.
+## Requirements
+- Node.js 22+
+- pnpm 10 (version declared in root `package.json`)
+- Docker Desktop / Docker Engine with Compose
 
+## Local setup
+
+Run from the repository root.
+
+### 1. Install dependencies
 ```bash
+corepack enable
 pnpm install
+```
+
+### 2. Configure API environment
+Copy `apps/api/.env.example` to `apps/api/.env`. Keep the copied file local; it is ignored by Git.
+
+PowerShell:
+```powershell
+Copy-Item apps/api/.env.example apps/api/.env
+```
+
+macOS / Linux:
+```bash
+cp apps/api/.env.example apps/api/.env
+```
+
+Replace `JWT_ACCESS_SECRET` with a unique local secret before starting the API. Do not reuse production secrets.
+
+### 3. Start local PostgreSQL
+```bash
 docker compose up -d postgres
+```
+
+The Compose service exposes PostgreSQL on host port `5441` and uses a named local-only volume. Do not point it at a shared or production database.
+
+### 4. Validate and start
+```bash
+pnpm typecheck
 pnpm dev
 ```
 
-The apps are scaffolds, not a finished service. API health endpoint: `http://localhost:3001/api/health`; web: `http://localhost:3000`; mobile: run Expo from `apps/mobile`.
+Endpoints:
+- API health: http://localhost:3001/api/health
+- Web back-office: http://localhost:3000
+- Mobile: Expo development server (open the terminal QR code with Expo Go or a development build).
 
-## Important safety and readiness status
-This repository is **not production-ready** and must not be used with real patient data. Authentication, enforced server-side RBAC, object-level authorization, Prisma migrations, clinical workflows, payment workflows, audit/consent controls, backup/restore, monitoring, and clinical/legal approval remain incomplete.
+You can also start an individual app:
+```bash
+pnpm --filter @ksbone/api dev
+pnpm --filter @ksbone/web dev
+pnpm --filter @ksbone/mobile dev
+```
 
-The Phase 2 identity code is preserved under `reference/phase-2-identity` for review. It has known security/integration gaps and is deliberately not wired into the active API.
+## Current implementation boundary
+The repository is ready as a **development foundation**, not as a complete product. The active API contains an initial identity/session and booking-request scaffold plus a Prisma schema. Mobile and web are application shells. Clinical documentation, role-specific workflows, full object-level authorization, session refresh/revocation lifecycle, reviewed database migrations, payment integration, production observability, backup/restore, and operational workflows remain to be implemented and tested.
+
+## Safety and readiness
+**Not production-ready. Do not use real patient data, production credentials, or production databases.** Clinical protocols, consent/legal text, privacy/retention policy, pricing, and operational procedures require approval by the responsible clinical, management, and legal stakeholders. A passing CI check does not constitute clinical, security, or production acceptance.
+
+## Working agreement
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Use pull requests for changes; never commit secrets, environment files, patient records, or database dumps.
