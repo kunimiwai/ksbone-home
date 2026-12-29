@@ -17,6 +17,20 @@ jobs:
     name: Install, typecheck, and build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: ksbone_ci
+          POSTGRES_USER: ksbone
+          POSTGRES_PASSWORD: local_only_change_me
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ksbone -d ksbone_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,7 +44,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck workspace
         run: pnpm typecheck
@@ -40,3 +54,18 @@ jobs:
 
       - name: Build web
         run: pnpm --filter @ksbone/web build
+
+      - name: Apply migrations to isolated CI PostgreSQL
+        env:
+          DATABASE_URL: postgresql://ksbone:local_only_change_me@localhost:5432/ksbone_ci?schema=public
+        run: pnpm --filter @ksbone/api db:deploy
+
+      - name: Seed synthetic development data
+        env:
+          DATABASE_URL: postgresql://ksbone:local_only_change_me@localhost:5432/ksbone_ci?schema=public
+        run: pnpm --filter @ksbone/api db:seed
+
+      - name: Run database migration and integrity tests
+        env:
+          DATABASE_URL: postgresql://ksbone:local_only_change_me@localhost:5432/ksbone_ci?schema=public
+        run: pnpm --filter @ksbone/api test
