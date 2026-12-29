@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: ksbone-home-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ksbone_home_dev
+      POSTGRES_USER: ksbone
+      POSTGRES_PASSWORD: local_only_change_me
+    ports:
+      - "5441:5432"
+    volumes:
+      - ksbone_home_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ksbone -d ksbone_home_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  ksbone_home_pgdata:
