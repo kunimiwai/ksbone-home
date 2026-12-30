@@ -260,6 +260,39 @@ export class BookingsService {
         tx,
       );
 
+      const payment = await tx.payment.create({
+        data: {
+          bookingId: booking.id,
+          amountIdr: booking.priceSnapshotIdr,
+          currency: 'IDR',
+          status: 'PENDING',
+        },
+      });
+      await tx.paymentStatusHistory.create({
+        data: {
+          paymentId: payment.id,
+          fromStatus: null,
+          toStatus: 'PENDING',
+          changedById: u.id,
+          reason: 'BOOKING_CREATED',
+        },
+      });
+      await this.audit.record(
+        {
+          actorId: u.id,
+          action: 'PAYMENT_CREATED',
+          resourceType: 'Payment',
+          resourceId: payment.id,
+          metadata: {
+            paymentId: payment.id,
+            bookingId: booking.id,
+            currency: payment.currency,
+            status: payment.status,
+          },
+        },
+        tx,
+      );
+
       return booking;
     });
   }
@@ -325,13 +358,75 @@ export class BookingsService {
 
       await this.policy.assertBookingCancel(user, booking);
 
+      await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "bookingId" = ${id}::uuid FOR UPDATE`;
+      const payment = await tx.payment.findUnique({ where: { bookingId: id } });
+      const now = new Date();
+      if (payment) {
+        const unpaidStatuses = ['PENDING', 'REJECTED', 'FAILED'];
+        const refundRequiredStatuses = [
+          'VERIFIED',
+          'PAID',
+          'PARTIALLY_REFUNDED',
+        ];
+        if (refundRequiredStatuses.includes(payment.status)) {
+          const completed = await tx.refund.aggregate({
+            where: { paymentId: payment.id, status: 'COMPLETED' },
+            _sum: { amountIdr: true },
+          });
+          if ((completed._sum.amountIdr ?? 0) < payment.amountIdr) {
+            throw new ConflictException(
+              'Pembayaran terverifikasi harus direfund penuh sebelum booking dibatalkan',
+            );
+          }
+        }
+        const rejectedSubmissions = await tx.paymentSubmission.updateMany({
+          where: { paymentId: payment.id, status: 'PENDING' },
+          data: {
+            status: 'REJECTED',
+            rejectionReason: 'Booking dibatalkan',
+            reviewedAt: now,
+          },
+        });
+        if (unpaidStatuses.includes(payment.status)) {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: 'CANCELLED', cancelledAt: now },
+          });
+          await tx.paymentStatusHistory.create({
+            data: {
+              paymentId: payment.id,
+              fromStatus: payment.status,
+              toStatus: 'CANCELLED',
+              changedById: user.id,
+              reason: 'BOOKING_CANCELLED',
+            },
+          });
+          await this.audit.record(
+            {
+              actorId: user.id,
+              action: 'PAYMENT_CANCELLED',
+              resourceType: 'Payment',
+              resourceId: payment.id,
+              metadata: {
+                paymentId: payment.id,
+                bookingId: id,
+                fromStatus: payment.status,
+                toStatus: 'CANCELLED',
+                rejectedPendingSubmissions: rejectedSubmissions.count,
+              },
+            },
+            tx,
+          );
+        }
+      }
+
       const updated = await tx.booking.update({
         where: { id },
         data: { status: 'CANCELLED', therapistId: null },
       });
       await tx.assignment.updateMany({
         where: { bookingId: id, endedAt: null },
-        data: { endedAt: new Date(), endedReason: 'BOOKING_CANCELLED' },
+        data: { endedAt: now, endedReason: 'BOOKING_CANCELLED' },
       });
       await tx.bookingStatusHistory.create({
         data: {

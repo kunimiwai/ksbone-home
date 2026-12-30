@@ -43,6 +43,17 @@ type EncounterForPolicy = {
   booking: { id: string; customerId: string; therapistId: string | null };
 };
 
+type PaymentForPolicy = {
+  id: string;
+  booking: { id?: string; customerId?: string | null };
+};
+
+type RefundForPolicy = {
+  id: string;
+  requestedById: string;
+  payment: { booking: { customerId: string } };
+};
+
 @Injectable()
 export class AccessPolicy {
   constructor(private audit: AuditService) {}
@@ -319,6 +330,226 @@ export class AccessPolicy {
   async assertCustomerProgressRead(actor: AuthPrincipal): Promise<void> {
     if (actor.role !== 'CUSTOMER') {
       return this.deny(actor.id, 'ClinicalProgress', null, 'ROLE_NOT_ALLOWED');
+    }
+  }
+
+  async assertPaymentCreate(
+    actor: AuthPrincipal,
+    booking: { id: string; customerId: string },
+  ): Promise<void> {
+    if (actor.role !== 'CUSTOMER') {
+      return this.deny(actor.id, 'Payment', booking.id, 'ROLE_NOT_ALLOWED');
+    }
+    if (booking.customerId !== actor.id) {
+      return this.deny(actor.id, 'Payment', booking.id, 'NOT_BOOKING_OWNER');
+    }
+  }
+
+  async assertPaymentList(
+    actor: AuthPrincipal,
+    hasFinancialFilters = false,
+  ): Promise<void> {
+    if (
+      actor.role !== 'CUSTOMER' &&
+      actor.role !== 'FAT' &&
+      actor.role !== 'ADMIN' &&
+      actor.role !== 'SUPERADMIN'
+    ) {
+      return this.deny(actor.id, 'Payment', null, 'ROLE_NOT_ALLOWED');
+    }
+    if (
+      hasFinancialFilters &&
+      (actor.role === 'ADMIN' || actor.role === 'SUPERADMIN')
+    ) {
+      return this.deny(actor.id, 'Payment', null, 'FILTER_NOT_ALLOWED');
+    }
+  }
+
+  async assertPaymentRead(
+    actor: AuthPrincipal,
+    payment: PaymentForPolicy,
+  ): Promise<void> {
+    if (
+      actor.role === 'FAT' ||
+      actor.role === 'ADMIN' ||
+      actor.role === 'SUPERADMIN'
+    ) {
+      return;
+    }
+    if (actor.role === 'CUSTOMER') {
+      if (payment.booking.customerId === actor.id) return;
+      return this.deny(
+        actor.id,
+        'Payment',
+        payment.id,
+        'NOT_PAYMENT_OWNER',
+      );
+    }
+    return this.deny(actor.id, 'Payment', payment.id, 'ROLE_NOT_ALLOWED');
+  }
+
+  async assertPaymentSubmissionCreate(
+    actor: AuthPrincipal,
+    payment: PaymentForPolicy,
+  ): Promise<void> {
+    if (actor.role !== 'CUSTOMER') {
+      return this.deny(
+        actor.id,
+        'PaymentSubmission',
+        payment.id,
+        'ROLE_NOT_ALLOWED',
+      );
+    }
+    if (payment.booking.customerId !== actor.id) {
+      return this.deny(
+        actor.id,
+        'PaymentSubmission',
+        payment.id,
+        'NOT_PAYMENT_OWNER',
+      );
+    }
+  }
+
+  async assertSubmissionReview(
+    actor: AuthPrincipal,
+    submissionId: string | null,
+  ): Promise<void> {
+    if (actor.role !== 'FAT') {
+      return this.deny(
+        actor.id,
+        'PaymentSubmission',
+        submissionId,
+        'ROLE_NOT_ALLOWED',
+      );
+    }
+  }
+
+  async assertPaymentMethodRead(actor: AuthPrincipal): Promise<void> {
+    if (
+      actor.role !== 'CUSTOMER' &&
+      actor.role !== 'FAT' &&
+      actor.role !== 'ADMIN' &&
+      actor.role !== 'SUPERADMIN'
+    ) {
+      return this.deny(actor.id, 'PaymentMethod', null, 'ROLE_NOT_ALLOWED');
+    }
+  }
+
+  async assertPaymentMethodManage(
+    actor: AuthPrincipal,
+    methodId: string | null = null,
+  ): Promise<void> {
+    if (actor.role !== 'FAT') {
+      return this.deny(
+        actor.id,
+        'PaymentMethod',
+        methodId,
+        'ROLE_NOT_ALLOWED',
+      );
+    }
+  }
+
+  async assertRefundCreate(
+    actor: AuthPrincipal,
+    payment: PaymentForPolicy,
+  ): Promise<void> {
+    if (actor.role === 'FAT') return;
+    if (actor.role === 'CUSTOMER') {
+      if (payment.booking.customerId === actor.id) return;
+      return this.deny(
+        actor.id,
+        'Refund',
+        payment.id,
+        'NOT_PAYMENT_OWNER',
+      );
+    }
+    return this.deny(actor.id, 'Refund', payment.id, 'ROLE_NOT_ALLOWED');
+  }
+
+  async assertRefundList(actor: AuthPrincipal): Promise<void> {
+    if (actor.role !== 'FAT' && actor.role !== 'CUSTOMER') {
+      return this.deny(actor.id, 'Refund', null, 'ROLE_NOT_ALLOWED');
+    }
+  }
+
+  async assertRefundRead(
+    actor: AuthPrincipal,
+    refund: RefundForPolicy,
+  ): Promise<void> {
+    if (actor.role === 'FAT') return;
+    if (actor.role === 'CUSTOMER') {
+      if (refund.payment.booking.customerId === actor.id) return;
+      return this.deny(actor.id, 'Refund', refund.id, 'NOT_PAYMENT_OWNER');
+    }
+    return this.deny(actor.id, 'Refund', refund.id, 'ROLE_NOT_ALLOWED');
+  }
+
+  async assertRefundApprover(
+    actor: AuthPrincipal,
+    refund: RefundForPolicy,
+    approverRoles: UserRole[],
+  ): Promise<void> {
+    if (
+      actor.role !== 'FAT' &&
+      actor.role !== 'ADMIN' &&
+      actor.role !== 'SUPERADMIN'
+    ) {
+      return this.deny(actor.id, 'Refund', refund.id, 'ROLE_NOT_ALLOWED');
+    }
+    if (approverRoles.length === 0) {
+      return this.deny(
+        actor.id,
+        'Refund',
+        refund.id,
+        'REFUND_APPROVAL_NOT_CONFIGURED',
+      );
+    }
+    if (!approverRoles.includes(actor.role)) {
+      return this.deny(
+        actor.id,
+        'Refund',
+        refund.id,
+        'REFUND_APPROVER_NOT_ALLOWED',
+      );
+    }
+    if (refund.requestedById === actor.id) {
+      return this.deny(
+        actor.id,
+        'Refund',
+        refund.id,
+        'SELF_APPROVAL_NOT_ALLOWED',
+      );
+    }
+  }
+
+  async assertRefundProcessor(
+    actor: AuthPrincipal,
+    refundId: string | null = null,
+  ): Promise<void> {
+    if (actor.role !== 'FAT') {
+      return this.deny(actor.id, 'Refund', refundId, 'ROLE_NOT_ALLOWED');
+    }
+  }
+
+  async assertPaymentReportRead(actor: AuthPrincipal): Promise<void> {
+    if (actor.role !== 'FAT' && actor.role !== 'MANAGEMENT') {
+      return this.deny(actor.id, 'PaymentReport', null, 'ROLE_NOT_ALLOWED');
+    }
+  }
+
+  async assertFinancePolicyManage(
+    actor: AuthPrincipal,
+    action: 'read' | 'write',
+  ): Promise<void> {
+    if (actor.role !== 'FAT') {
+      return this.deny(
+        actor.id,
+        'FinancePolicy',
+        null,
+        action === 'write'
+          ? 'FINANCE_POLICY_WRITE_NOT_ALLOWED'
+          : 'ROLE_NOT_ALLOWED',
+      );
     }
   }
 

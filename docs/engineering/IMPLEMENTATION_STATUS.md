@@ -20,3 +20,15 @@
 | Production deployment                      | Not implemented (TLS termination, encryption at rest, production secret manager and backup/PITR drills not configured)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Do not use this foundation with real patient data until security, privacy, clinical and operational acceptance criteria are met. Phase 2 details, endpoint/matrix tables and remaining `BLOCKED`/`PARTIAL` items are documented in `docs/engineering/PHASE_2_IDENTITY_AUTH.md`; Phase 3 service catalog, booking workflow and therapist assignment details are documented in `docs/engineering/PHASE_3_BOOKING_WORKFLOW.md`; Phase 4 clinical encounter, revision history, customer progress release and clinical audit details are documented in `docs/engineering/PHASE_4_CLINICAL_ENCOUNTER.md`.
+
+## Phase 5 (Payment, Transaction & Financial Management) — implemented (local validation)
+
+- Branch: `feat/phase-5-payment-financial` (base for PR: `feat/phase-4-clinical-encounter`).
+- Domain/schema (additive): `Payment` extended (currency, idempotencyKey, verifiedAt, cancelledAt, updatedAt); new `PaymentMethod`, `PaymentSubmission`, `PaymentStatusHistory`, `Refund`, `RefundStatusHistory`, `FinancePolicy`; PaymentStatus extended (VERIFIED/REJECTED/CANCELLED/PARTIALLY_REFUNDED, legacy PAID retained).
+- Booking integration: booking create auto-creates PENDING payment snapshot; cancel blocks when verified/partially paid refund incomplete; unpaid pending/rejected/failed cancelled; pending submissions rejected on cancel.
+- API: customer submit manual payment (reference/proof, idempotent), FAT verify/reject, methods config, finance policy config (fail-closed), refund request/approve/reject/process/complete (partial/full), aggregate report.
+- Frontend: Web FAT finance workspace + MANAGEMENT aggregate report; Mobile CUSTOMER tagihan/detail/submit/refund.
+- Tests: `payment-unit.test.mjs`, `payment-e2e.test.mjs` ditambah; regresi Fase 1–4 lulus.
+- BLOCKED: tarif resmi, metode final, gateway/provider, expiry, biaya cancel/reschedule, kebijakan/SLA/matriks approver refund, format/retensi bukti, akses laporan terperinci. Gateway adapter fail-closed (disabled).
+
+See `docs/engineering/PHASE_5_PAYMENT_FINANCIAL.md`.

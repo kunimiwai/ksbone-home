@@ -146,6 +146,97 @@ export interface CustomerProgressItem {
   };
 }
 
+export type PaymentStatus =
+  | 'PENDING'
+  | 'PAID'
+  | 'FAILED'
+  | 'REFUNDED'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'PARTIALLY_REFUNDED';
+
+export type PaymentSubmissionStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
+export type RefundStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'PROCESSING' | 'COMPLETED';
+
+export interface PaymentMethod {
+  id: string;
+  code: string;
+  name: string;
+  instructions: string | null;
+  requiresProof: boolean;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface PaymentSubmission {
+  id: string;
+  methodId: string;
+  method: { id: string; code: string; name: string; requiresProof: boolean };
+  amountIdr: number;
+  currency: string;
+  reference: string;
+  proofReference: string | null;
+  status: PaymentSubmissionStatus;
+  rejectionReason: string | null;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface RefundStatusHistoryItem {
+  fromStatus: RefundStatus | null;
+  toStatus: RefundStatus;
+  createdAt: string;
+}
+
+export interface PaymentRefund {
+  id: string;
+  paymentId: string;
+  amountIdr: number;
+  currency: string;
+  status: RefundStatus;
+  reason: string | null;
+  rejectionReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt: string | null;
+  processedAt: string | null;
+  completedAt: string | null;
+  statusHistory: RefundStatusHistoryItem[];
+}
+
+export interface PaymentStatusHistoryItem {
+  fromStatus: PaymentStatus | null;
+  toStatus: PaymentStatus;
+  createdAt: string;
+}
+
+export interface Payment {
+  id: string;
+  bookingId: string;
+  amountIdr: number;
+  currency: string;
+  status: PaymentStatus;
+  createdAt: string;
+  updatedAt: string;
+  paidAt: string | null;
+  verifiedAt: string | null;
+  cancelledAt: string | null;
+  booking: {
+    id: string;
+    status: BookingStatus;
+    scheduledAt: string;
+    serviceNameSnapshot: string | null;
+    serviceDurationMinutesSnapshot: number | null;
+    priceSnapshotIdr: number;
+  };
+  submissions: PaymentSubmission[];
+  refunds: PaymentRefund[];
+  statusHistory: PaymentStatusHistoryItem[];
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -308,4 +399,29 @@ export function errorMessage(error: unknown, fallback = 'Terjadi kesalahan. Coba
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error && error.message) return error.message;
   return fallback;
+}
+
+
+export async function listMyPayments(): Promise<Payment[]> {
+  return request<Payment[]>('/payments?limit=50');
+}
+export async function getPayment(id: string): Promise<Payment> {
+  return request<Payment>(`/payments/${id}`);
+}
+export async function listActivePaymentMethods(): Promise<PaymentMethod[]> {
+  return request<PaymentMethod[]>('/payments/methods');
+}
+export async function submitPayment(paymentId: string, body: { methodId: string; reference: string; proofReference?: string }): Promise<PaymentSubmission> {
+  return request<PaymentSubmission>(`/payments/${paymentId}/submissions`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': createIdempotencyKey(), 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+export async function requestPaymentRefund(paymentId: string, body: { amountIdr: number; reason?: string }): Promise<PaymentRefund> {
+  return request<PaymentRefund>(`/payments/${paymentId}/refunds`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
