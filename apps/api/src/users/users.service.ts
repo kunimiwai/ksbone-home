@@ -1,5 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { UserRole, UserStatus } from '@prisma/client';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, UserRole, UserStatus } from '@prisma/client';
 
 import { AuditService } from '../auth/audit.service';
 import { SAFE_USER_SELECT } from '../auth/auth.service';
@@ -15,6 +19,23 @@ export class UsersService {
     private audit: AuditService,
   ) {}
 
+  private async lockUser(tx: Prisma.TransactionClient, id: string) {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${id}::uuid FOR UPDATE`;
+  }
+
+  private async assertNoActiveAssignments(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ) {
+    const active = await tx.assignment.findFirst({
+      where: { therapistId: userId, endedAt: null },
+      select: { id: true },
+    });
+    if (active) {
+      throw new ConflictException('Fisioterapis masih memiliki penugasan aktif');
+    }
+  }
+
   async listActiveTherapists(actor: AuthPrincipal) {
     await this.policy.assertTherapistDirectoryRead(actor);
     return this.db.user.findMany({
@@ -26,6 +47,7 @@ export class UsersService {
 
   async changeRole(actor: AuthPrincipal, targetId: string, role: UserRole) {
     return this.db.$transaction(async (tx) => {
+      await this.lockUser(tx, targetId);
       const target = await tx.user.findUnique({
         where: { id: targetId },
       });
@@ -37,6 +59,10 @@ export class UsersService {
         'role',
         role,
       );
+
+      if (role !== 'FISIOTERAPIS') {
+        await this.assertNoActiveAssignments(tx, target.id);
+      }
 
       const updated = await tx.user.update({
         where: { id: target.id },
@@ -68,6 +94,7 @@ export class UsersService {
     status: UserStatus,
   ) {
     return this.db.$transaction(async (tx) => {
+      await this.lockUser(tx, targetId);
       const target = await tx.user.findUnique({
         where: { id: targetId },
       });
@@ -78,6 +105,10 @@ export class UsersService {
         { id: target.id, role: target.role },
         'status',
       );
+
+      if (status !== 'ACTIVE') {
+        await this.assertNoActiveAssignments(tx, target.id);
+      }
 
       const updated = await tx.user.update({
         where: { id: target.id },

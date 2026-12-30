@@ -463,9 +463,12 @@ export class BookingsService {
       await this.lockUser(tx, therapist.id);
       const freshTherapist = await tx.user.findUnique({
         where: { id: therapist.id },
-        select: { status: true },
+        select: { role: true, status: true },
       });
-      if (!freshTherapist || freshTherapist.status !== 'ACTIVE') {
+      if (!freshTherapist || freshTherapist.role !== 'FISIOTERAPIS') {
+        throw new BadRequestException('Fisioterapis tidak valid');
+      }
+      if (freshTherapist.status !== 'ACTIVE') {
         throw new ConflictException('Akun fisioterapis tidak aktif');
       }
 
@@ -548,6 +551,12 @@ export class BookingsService {
         where: { id },
         data: { status: dto.status },
       });
+      if (dto.status === 'COMPLETED') {
+        await tx.assignment.updateMany({
+          where: { bookingId: id, endedAt: null },
+          data: { endedAt: new Date(), endedReason: 'BOOKING_COMPLETED' },
+        });
+      }
       await tx.bookingStatusHistory.create({
         data: {
           bookingId: id,

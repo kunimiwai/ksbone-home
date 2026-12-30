@@ -83,8 +83,16 @@ with 403 and an `ACCESS_DENIED` audit entry. There is no direct `ASSIGNED` trans
 - Cancel ends any active assignment (`endedAt` set, `endedReason = 'BOOKING_CANCELLED'`), clears
   `therapistId`, records history and audit in one transaction. Cancelling releases both customer and
   therapist schedule slots.
+- Completing a booking (`IN_PROGRESS → COMPLETED`) ends its active assignment
+  (`endedReason = 'BOOKING_COMPLETED'`) in the same transaction.
 - Slot conflict uses half-open intervals `[scheduledAt, scheduledAt + duration)` across non-terminal
   bookings (`status NOT IN ('CANCELLED','COMPLETED')`), using the booking's duration snapshot when present.
+- Assignment concurrency: `POST /bookings/:id/assign` locks the booking row and then the therapist
+  user row, re-reading the therapist's `role` and `status` from the database after the lock before
+  writing. User role and status changes lock the target user row first; a change that would leave a
+  `FISIOTERAPIS` with active assignments (role to non-`FISIOTERAPIS` or status to non-`ACTIVE`) is
+  rejected with `409`, so concurrent role/status changes and assignments are serialized and cannot
+  produce an assignment to a non-therapist or inactive account.
 
 ### Audit actions
 
@@ -115,7 +123,7 @@ notes, service description or secrets): `SERVICE_CREATED`, `SERVICE_UPDATED`, `B
 FAT and MANAGEMENT remain fail-closed on raw catalog/booking data until the payment-reference and
 de-identified aggregate views are designed and approved.
 
-## 4. Database changes (additive migration)
+## 4. Database changes (additive migrations)
 
 Migration `prisma/migrations/20261229090000_phase3_booking_workflow/migration.sql`
 (applied only via `prisma migrate deploy`; no `migrate reset`, `db push`, DROP or TRUNCATE):
@@ -131,8 +139,24 @@ Migration `prisma/migrations/20261229090000_phase3_booking_workflow/migration.sq
   status-history row (`fromStatus NULL`, `toStatus = current status`, reason `MIGRATED_EXISTING_BOOKING`).
 - Seed (`prisma/seed.mjs`) populates snapshot fields for seeded synthetic bookings. All data is synthetic.
 
+Migration `prisma/migrations/20261230120000_phase3_assignment_hardening/migration.sql`
+(hardening, non-destructive):
+
+- `Assignment.assignedById` becomes nullable so legacy `Booking.therapistId` rows can be backfilled
+  without fabricating an actor identity. Legacy rows store `assignedById = NULL`,
+  `reason = 'MIGRATED_LEGACY_ASSIGNMENT'`.
+- Backfill audits legacy bookings with `therapistId IS NOT NULL` and no `Assignment` row yet:
+  non-terminal legacy bookings get one active row; legacy terminal bookings (`CANCELLED`/`COMPLETED`)
+  get an ended row with `endedReason = 'MIGRATED_LEGACY_TERMINAL_BOOKING'`, so the partial active
+  unique index remains consistent. Existing active assignment rows on terminal bookings are closed.
+- Historical timestamps are best-effort approximations from the legacy booking row (`assignedAt =
+  Booking.createdAt`, terminal `endedAt = Booking.updatedAt`); the legacy schema did not record the
+  real assignment time or assigning actor. Bookings that already had an assignment row are skipped.
+- The partial unique index `Assignment_active_booking_key` is preserved and verified by the
+  migration test (duplicate active assignment insertion fails with a unique violation).
+
 Verified on local isolated PostgreSQL (`ksbone_phase3_test`, `127.0.0.1:55432`):
-`prisma migrate deploy` applied all 3 migrations and `prisma migrate status` reported up to date.
+`prisma migrate deploy` applied all 4 migrations and `prisma migrate status` reported up to date.
 
 ## 5. Web back-office (ADMIN / SUPERADMIN)
 
@@ -167,8 +191,18 @@ Verified on local isolated PostgreSQL (`ksbone_phase3_test`, `127.0.0.1:55432`):
   assignment/reassignment/history/conflict, status transition matrix, reschedule rules/conflicts,
   cancel/assignment cleanup/slot release, 6-role endpoint isolation, transaction rollback when audit
   insertion fails (injected via monkeypatch), and audit metadata privacy/sanitization.
-- Test suite result on local Node v24.19.0: **70 tests, 70 pass, 0 fail, 0 skipped**
-  (56 pre-existing Phase 1/2 tests + 4 unit + 10 E2E). CI runs Node 22 + PostgreSQL 17.
+- `apps/api/test/booking-hardening-e2e.test.mjs`: 3 tests covering the assignment/role/status
+  concurrency race (post-lock therapist role/status revalidation, serialized concurrent role change
+  rejected while an active assignment exists, active assignment blocking suspension/demotion until
+  completion ends it).
+- `apps/api/test/migration-legacy-assignment.test.mjs`: 1 test applying pre-hardening migrations into
+  a temporary schema, inserting synthetic legacy rows (`Booking.therapistId` with no `Assignment`,
+  existing assignment, terminal booking with stale active assignment, no-therapist booking), then
+  deploying the hardening migration and asserting nullable actor backfill, timestamps/reasons, no
+  duplicate backfill, active-assignment partial unique index, and migration history.
+- Test suite result on local Node v24.19.0: **74 tests, 74 pass, 0 fail, 0 skipped**
+  (56 pre-existing Phase 1/2 tests + 4 booking unit + 10 booking E2E + 3 hardening E2E + 1 legacy
+  migration). CI runs Node 22 + PostgreSQL 17.
 
 ## 8. Known limitations / risks
 
@@ -176,6 +210,12 @@ Verified on local isolated PostgreSQL (`ksbone_phase3_test`, `127.0.0.1:55432`):
   multi-instance/distributed locking behavior was not load-tested.
 - The partial unique index `Assignment_active_booking_key` is raw SQL and must be kept in sync if the
   `Assignment` model changes (Prisma does not model partial indexes).
+- Legacy assignment backfill cannot recover the original assigning actor or exact assignment time;
+  those rows have `assignedById = NULL` and approximate timestamps, and the web detail shows
+  "Tidak tercatat (migrasi data lama)" for the actor. The UI/history should not treat these rows as
+  proof of who authorized the historical assignment.
+- Seed `bookingCompleted` (`Booking.therapistId` set, terminal status) is created after migrations;
+  it does not have an `Assignment` row unless created by application workflow. (Synthetic seed only.)
 - `GET /bookings` and `GET /services` are capped (100 and 200 rows) with no pagination yet.
 - Reschedule does not create a `BookingStatusHistory` row (status unchanged); the audit event is the
   only record of the time change.

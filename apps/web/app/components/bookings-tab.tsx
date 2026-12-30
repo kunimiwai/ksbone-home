@@ -903,7 +903,9 @@ export function BookingsTab() {
                                 </p>
                               )}
                               <p className="muted small-text break-all">
-                                Ditetapkan oleh: {a.assignedById}
+                                Ditetapkan oleh:{' '}
+                                {a.assignedById ??
+                                  'Tidak tercatat (migrasi data lama)'}
                               </p>
                             </div>
                           ),

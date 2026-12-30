@@ -79,7 +79,7 @@ export type StatusHistoryItem = {
 export type AssignmentHistoryItem = {
   id: string;
   therapistId: string;
-  assignedById: string;
+  assignedById: string | null;
   reason: string | null;
   assignedAt: string;
   endedAt: string | null;
