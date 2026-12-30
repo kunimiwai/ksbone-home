@@ -2,42 +2,24 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
-import {
-  IsDateString,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
 
 import { AuthPrincipal } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
+import {
+  AssignBookingDto,
+  CreateBookingDto,
+  RescheduleBookingDto,
+  UpdateBookingStatusDto,
+} from './bookings.dto';
 import { BookingsService } from './bookings.service';
-
-export class CreateBookingDto {
-  @IsUUID()
-  serviceId!: string;
-
-  @IsDateString()
-  scheduledAt!: string;
-
-  @IsString()
-  @MinLength(8)
-  @MaxLength(300)
-  address!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  notes?: string;
-}
 
 @Controller('bookings')
 export class BookingsController {
@@ -45,8 +27,12 @@ export class BookingsController {
 
   @Post()
   @Roles('CUSTOMER')
-  create(@CurrentUser() user: AuthPrincipal, @Body() dto: CreateBookingDto) {
-    return this.service.create(user, dto);
+  create(
+    @CurrentUser() user: AuthPrincipal,
+    @Body() dto: CreateBookingDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.service.create(user, dto, idempotencyKey);
   }
 
   @Get()
@@ -72,5 +58,38 @@ export class BookingsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.service.cancel(user, id);
+  }
+
+  @Post(':id/reschedule')
+  @Roles('CUSTOMER', 'ADMIN', 'SUPERADMIN')
+  @HttpCode(200)
+  reschedule(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RescheduleBookingDto,
+  ) {
+    return this.service.reschedule(user, id, dto);
+  }
+
+  @Post(':id/assign')
+  @Roles('ADMIN', 'SUPERADMIN')
+  @HttpCode(200)
+  assign(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AssignBookingDto,
+  ) {
+    return this.service.assign(user, id, dto);
+  }
+
+  @Patch(':id/status')
+  @Roles('FISIOTERAPIS', 'ADMIN', 'SUPERADMIN')
+  @HttpCode(200)
+  updateStatus(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateBookingStatusDto,
+  ) {
+    return this.service.updateStatus(user, id, dto);
   }
 }

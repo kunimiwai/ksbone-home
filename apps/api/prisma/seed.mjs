@@ -102,6 +102,9 @@ async function seed() {
       notes: 'SYNTHETIC seed only',
       status: 'REQUESTED',
       priceSnapshotIdr: 0,
+      serviceNameSnapshot: service.name,
+      serviceDurationMinutesSnapshot: service.durationMinutes,
+      serviceDescriptionSnapshot: service.description,
     },
     {
       id: id.bookingCompleted,
@@ -113,6 +116,9 @@ async function seed() {
       notes: 'SYNTHETIC seed only',
       status: 'COMPLETED',
       priceSnapshotIdr: 0,
+      serviceNameSnapshot: service.name,
+      serviceDurationMinutesSnapshot: service.durationMinutes,
+      serviceDescriptionSnapshot: service.description,
     },
   ];
   for (const data of bookings) {

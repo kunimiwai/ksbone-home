@@ -26,3 +26,10 @@ Payment gateway, OTP, WhatsApp, Maps/GPS and Accurate Online remain provider ada
 
 ## ADR-006: Clinical governance
 Assessment templates, contraindications, exercise prescriptions, escalation and referral rules must be approved by the clinical lead. Software must not autonomously diagnose or determine treatment dosage.
+
+## ADR-007: Phase 3 booking snapshots, idempotency and assignment history
+- Bookings persist immutable snapshots of service name, duration, description and price at creation; later catalog edits do not rewrite booking history.
+- `POST /bookings` accepts an optional `Idempotency-Key` scoped per customer (`UNIQUE(customerId, idempotencyKey)`); identical replay returns the original booking, a different payload returns 409. Customer-row locking serializes overlapping/concurrent creates.
+- Therapist assignment is a history table (`Assignment`) rather than a single mutable column; at most one active assignment per booking is enforced by a partial unique index. Reassignment requires a reason and ends the prior row instead of deleting it.
+- Status changes are server-validated against an explicit transition map and recorded in `BookingStatusHistory`; catalog, booking, assignment and audit writes for an action share one database transaction.
+- Service catalog records hold operational fields only and must not contain clinical claims, diagnoses or automated protocols.

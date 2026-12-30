@@ -1,27 +1,157 @@
-import { SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { useRouter } from 'expo-router';
+import { Text, View } from 'react-native';
+
+import { errorMessage } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { Button, Card, COLORS, Eyebrow, Field, Heading, Notice, Screen, Subheading, roleLabel } from '../lib/ui';
 
 export default function HomeScreen() {
+  const { user, signIn, signOut } = useAuth();
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleLogin() {
+    if (!email.trim() || !password) {
+      setError('Masukkan email dan kata sandi.');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      await signIn(email, password);
+    } catch (err) {
+      setError(errorMessage(err, 'Gagal masuk. Periksa email dan kata sandi.'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (!user) {
+    return (
+      <Screen contentStyle={{ justifyContent: 'center' }}>
+        <Eyebrow>KSBONE HOME</Eyebrow>
+        <Heading>Recover Better. Live Better.</Heading>
+        <Subheading>Layanan fisioterapi dan rehabilitasi profesional di rumah.</Subheading>
+
+        <Card style={{ marginTop: 28 }}>
+          <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800' }}>Masuk</Text>
+          <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+            Gunakan akun Pelanggan atau Fisioterapis Anda.
+          </Text>
+
+          <Field
+            label="Email"
+            placeholder="nama@email.com"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="username"
+          />
+          <Field
+            label="Kata Sandi"
+            placeholder="Masukkan kata sandi"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="password"
+            textContentType="password"
+          />
+
+          {error ? <Notice>{error}</Notice> : null}
+
+          <Button label="Masuk" loading={loading} onPress={handleLogin} />
+        </Card>
+
+        <Text style={{ color: COLORS.muted, fontSize: 12, lineHeight: 18, marginTop: 22 }}>
+          Android emulator: atur EXPO_PUBLIC_API_URL=http://10.0.2.2:3001/api agar dapat
+          terhubung ke server di komputer host.
+        </Text>
+      </Screen>
+    );
+  }
+
+  const isMobileRole = user.role === 'CUSTOMER' || user.role === 'FISIOTERAPIS';
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.container}>
-        <Text style={styles.eyebrow}>KSBONE HOME</Text>
-        <Text style={styles.title}>Recover Better. Live Better.</Text>
-        <Text style={styles.body}>
-          Layanan fisioterapi dan rehabilitasi profesional di rumah.
-        </Text>
-        <Text style={styles.note}>
-          Foundation build · Customer and physiotherapist mobile app
-        </Text>
+    <Screen>
+      <Eyebrow>KSBONE HOME</Eyebrow>
+      <Heading>Halo, {user.fullName.split(' ')[0]}</Heading>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
+        <View style={{ backgroundColor: COLORS.soft, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+          <Text style={{ color: COLORS.primaryDark, fontSize: 12, fontWeight: '700' }}>
+            {roleLabel(user.role)}
+          </Text>
+        </View>
+        <Text style={{ color: COLORS.muted, fontSize: 13 }}>{user.email}</Text>
       </View>
-    </SafeAreaView>
+
+      {!isMobileRole ? (
+        <Card style={{ marginTop: 28 }}>
+          <Notice tone="info">
+            Aplikasi mobile ini hanya untuk akun CUSTOMER dan FISIOTERAPIS. Data booking tidak
+            ditampilkan untuk peran {user.role}.
+          </Notice>
+          <Button label="Keluar" variant="danger" onPress={signOut} />
+        </Card>
+      ) : (
+        <>
+          <Subheading>Pilih layanan di bawah untuk memulai.</Subheading>
+          {user.role === 'CUSTOMER' ? (
+            <>
+              <Card onPress={() => router.push('/services')}>
+                <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+                  LAYANAN
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800', marginTop: 6 }}>
+                  Katalog Layanan
+                </Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+                  Lihat pilihan perawatan, durasi, dan harga, lalu buat booking.
+                </Text>
+                <Text style={{ color: COLORS.primary, fontSize: 14, fontWeight: '700', marginTop: 12 }}>
+                  Buka katalog →
+                </Text>
+              </Card>
+              <Card onPress={() => router.push('/bookings')}>
+                <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+                  BOOKING
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800', marginTop: 6 }}>
+                  Booking Saya
+                </Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+                  Pantau status, ubah jadwal, atau batalkan booking Anda.
+                </Text>
+                <Text style={{ color: COLORS.primary, fontSize: 14, fontWeight: '700', marginTop: 12 }}>
+                  Lihat booking →
+                </Text>
+              </Card>
+            </>
+          ) : (
+            <Card onPress={() => router.push('/bookings')}>
+              <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+                TUGAS
+              </Text>
+              <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800', marginTop: 6 }}>
+                Booking Ditugaskan
+              </Text>
+              <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+                Lihat kunjungan yang ditugaskan kepada Anda dan perbarui statusnya.
+              </Text>
+              <Text style={{ color: COLORS.primary, fontSize: 14, fontWeight: '700', marginTop: 12 }}>
+                Lihat daftar →
+              </Text>
+            </Card>
+          )}
+
+          <Button label="Keluar" variant="secondary" onPress={signOut} />
+        </>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F1F7F6' },
-  container: { flex: 1, justifyContent: 'center', padding: 28 },
-  eyebrow: { color: '#159B89', fontSize: 12, fontWeight: '700', letterSpacing: 2 },
-  title: { color: '#102C3D', fontSize: 32, lineHeight: 39, fontWeight: '800', marginTop: 12 },
-  body: { color: '#49616B', fontSize: 16, lineHeight: 24, marginTop: 14 },
-  note: { color: '#71838A', fontSize: 12, marginTop: 36 }
-});

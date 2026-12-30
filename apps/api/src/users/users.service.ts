@@ -15,6 +15,15 @@ export class UsersService {
     private audit: AuditService,
   ) {}
 
+  async listActiveTherapists(actor: AuthPrincipal) {
+    await this.policy.assertTherapistDirectoryRead(actor);
+    return this.db.user.findMany({
+      where: { role: 'FISIOTERAPIS', status: 'ACTIVE' },
+      select: { id: true, fullName: true },
+      orderBy: { fullName: 'asc' },
+    });
+  }
+
   async changeRole(actor: AuthPrincipal, targetId: string, role: UserRole) {
     return this.db.$transaction(async (tx) => {
       const target = await tx.user.findUnique({

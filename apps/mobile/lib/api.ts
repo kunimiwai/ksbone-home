@@ -1,0 +1,224 @@
+export type UserRole =
+  | 'CUSTOMER'
+  | 'FISIOTERAPIS'
+  | 'ADMIN'
+  | 'FAT'
+  | 'MANAGEMENT'
+  | 'SUPERADMIN';
+
+export type BookingStatus =
+  | 'REQUESTED'
+  | 'CONFIRMED'
+  | 'ASSIGNED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  user: AuthUser;
+}
+
+export interface ServiceItem {
+  id: string;
+  name: string;
+  description: string | null;
+  durationMinutes: number;
+  priceIdr: number;
+  active?: boolean;
+}
+
+export interface StatusHistoryItem {
+  fromStatus: BookingStatus | null;
+  toStatus: BookingStatus;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface Booking {
+  id: string;
+  serviceId: string;
+  scheduledAt: string;
+  address: string;
+  notes: string | null;
+  status: BookingStatus;
+  priceSnapshotIdr: number;
+  serviceNameSnapshot?: string;
+  serviceDurationMinutesSnapshot?: number;
+  statusHistory?: StatusHistoryItem[];
+  createdAt?: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Android emulator reaches the host on 10.0.2.2; set EXPO_PUBLIC_API_URL to override.
+const envUrl = (globalThis as any)?.process?.env?.EXPO_PUBLIC_API_URL;
+const rawBaseUrl =
+  typeof envUrl === 'string' && envUrl.trim() ? envUrl.trim() : 'http://localhost:3001/api';
+const BASE_URL = rawBaseUrl.replace(/\/+$/, '');
+
+interface Session {
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUser;
+}
+
+let session: Session | null = null;
+let onSessionExpired: (() => void) | null = null;
+
+export function getSession(): Session | null {
+  return session;
+}
+
+export function setSession(next: Session | null): void {
+  session = next;
+}
+
+export function setSessionExpireHandler(handler: (() => void) | null): void {
+  onSessionExpired = handler;
+}
+
+function messageFromBody(body: unknown, fallback: string): string {
+  if (body && typeof body === 'object' && 'message' in body) {
+    const message = (body as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) return message;
+    if (Array.isArray(message) && message.length) {
+      return message.map((part) => String(part)).join('; ');
+    }
+  }
+  return fallback;
+}
+
+async function readBody(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function jsonHeaders(extra?: Record<string, string>): Record<string, string> {
+  return { 'Content-Type': 'application/json', ...extra };
+}
+
+export async function loginRequest(body: {
+  email: string;
+  password: string;
+}): Promise<AuthResponse> {
+  const res = await fetch(`${BASE_URL}/auth/login`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await readBody(res);
+  if (!res.ok) {
+    throw new ApiError(messageFromBody(data, 'Gagal masuk. Coba lagi.'), res.status);
+  }
+  return data as AuthResponse;
+}
+
+export async function logoutRequest(): Promise<void> {
+  const token = session?.accessToken;
+  session = null;
+  if (!token) return;
+  try {
+    await fetch(`${BASE_URL}/auth/logout`, {
+      method: 'POST',
+      headers: jsonHeaders({ Authorization: `Bearer ${token}` }),
+    });
+  } catch {
+    // Best effort: local session is already cleared.
+  }
+}
+
+async function refreshSession(): Promise<boolean> {
+  const refreshToken = session?.refreshToken;
+  if (!refreshToken) return false;
+
+  const res = await fetch(`${BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify({ refreshToken }),
+  });
+  const data = await readBody(res);
+  if (!res.ok || !data || typeof data !== 'object') return false;
+
+  const refreshed = data as Partial<AuthResponse>;
+  if (!refreshed.accessToken || !refreshed.refreshToken || !session) return false;
+
+  session = {
+    ...session,
+    accessToken: refreshed.accessToken,
+    refreshToken: refreshed.refreshToken,
+    user: refreshed.user ?? session.user,
+  };
+  return true;
+}
+
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const token = session?.accessToken;
+  if (!token) throw new ApiError('Sesi tidak ditemukan. Silakan masuk lagi.', 401);
+
+  const url = `${BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const send = (accessToken: string) =>
+    fetch(url, {
+      ...options,
+      headers: jsonHeaders({
+        Authorization: `Bearer ${accessToken}`,
+        ...(options.headers as Record<string, string> | undefined),
+      }),
+    });
+
+  let res = await send(token);
+  if (res.status === 401) {
+    let refreshed = false;
+    try {
+      refreshed = await refreshSession();
+    } catch {
+      refreshed = false;
+    }
+    if (!refreshed || !session) {
+      session = null;
+      onSessionExpired?.();
+      const data = await readBody(res);
+      throw new ApiError(messageFromBody(data, 'Sesi berakhir. Silakan masuk lagi.'), 401);
+    }
+    res = await send(session.accessToken);
+  }
+
+  const data = await readBody(res);
+  if (!res.ok) {
+    throw new ApiError(messageFromBody(data, `Permintaan gagal (${res.status})`), res.status);
+  }
+  return data as T;
+}
+
+export function createIdempotencyKey(): string {
+  return `mob-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function errorMessage(error: unknown, fallback = 'Terjadi kesalahan. Coba lagi.'): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
