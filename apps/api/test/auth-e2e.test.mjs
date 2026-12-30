@@ -202,6 +202,21 @@ describe(
               ],
             },
           });
+          const cleanupBookings = await prisma.booking.findMany({
+            where: {
+              OR: [
+                { id: { in: [...created.bookings] } },
+                { customerId: { in: userIds } },
+              ],
+            },
+            select: { id: true },
+          });
+          const cleanupBookingIds = cleanupBookings.map((b) => b.id);
+          if (cleanupBookingIds.length) {
+            await prisma.payment.deleteMany({
+              where: { bookingId: { in: cleanupBookingIds } },
+            });
+          }
           await prisma.authSession.deleteMany({
             where: {
               OR: [{ userId: { in: userIds } }, { id: { in: sessionIds } }],

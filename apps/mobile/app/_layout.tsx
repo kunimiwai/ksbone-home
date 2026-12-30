@@ -13,7 +13,7 @@ function AuthGate() {
   const router = useRouter();
 
   useEffect(() => {
-    const inProtectedArea = segments[0] === 'services' || segments[0] === 'bookings';
+    const inProtectedArea = segments[0] === 'services' || segments[0] === 'bookings' || segments[0] === 'payments';
     if (inProtectedArea && (!user || !MOBILE_ROLES.includes(user.role))) {
       router.replace('/');
       return;
@@ -23,6 +23,10 @@ function AuthGate() {
       return;
     }
     if (segments[0] === 'progress' && (!user || user.role !== 'CUSTOMER')) {
+      router.replace('/');
+      return;
+    }
+    if (segments[0] === 'payments' && (!user || user.role !== 'CUSTOMER')) {
       router.replace('/');
     }
   }, [user, segments, router]);
@@ -51,6 +55,8 @@ export default function RootLayout() {
         <Stack.Screen name="encounters/index" options={{ headerShown: true, title: 'Encounter Klinis' }} />
         <Stack.Screen name="encounters/[id]" options={{ headerShown: true, title: 'Detail Encounter' }} />
         <Stack.Screen name="progress" options={{ headerShown: true, title: 'Progres Rehabilitasi' }} />
+        <Stack.Screen name="payments/index" options={{ headerShown: true, title: 'Tagihan & Pembayaran' }} />
+        <Stack.Screen name="payments/[id]" options={{ headerShown: true, title: 'Detail Pembayaran' }} />
       </Stack>
     </AuthProvider>
   );

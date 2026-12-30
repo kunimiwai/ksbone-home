@@ -37,6 +37,24 @@ enum PaymentStatus {
   PAID
   FAILED
   REFUNDED
+  VERIFIED
+  REJECTED
+  CANCELLED
+  PARTIALLY_REFUNDED
+}
+
+enum SubmissionStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSING
+  COMPLETED
 }
 
 enum EncounterStatus {
@@ -68,6 +86,14 @@ model User {
   encounterStatusChanges EncounterStatusHistory[] @relation("EncounterStatusChanges")
   assessmentRevisions   ClinicalAssessmentRevision[] @relation("ClinicalAssessmentAuthors")
   progressRevisions     ClinicalProgressRevision[]   @relation("ClinicalProgressAuthors")
+  paymentSubmissionsSubmitted PaymentSubmission[] @relation("PaymentSubmissionsSubmitted")
+  paymentSubmissionsReviewed  PaymentSubmission[] @relation("PaymentSubmissionsReviewed")
+  paymentStatusChanges        PaymentStatusHistory[] @relation("PaymentStatusChanges")
+  refundsRequested            Refund[] @relation("RefundsRequested")
+  refundsDecided              Refund[] @relation("RefundsDecided")
+  refundsProcessed            Refund[] @relation("RefundsProcessed")
+  refundsCompleted            Refund[] @relation("RefundsCompleted")
+  refundStatusChanges         RefundStatusHistory[] @relation("RefundStatusChanges")
 }
 
 model AuthSession {
@@ -240,14 +266,133 @@ model ClinicalProgressRevision {
 }
 
 model Payment {
-  id                String        @id @default(uuid()) @db.Uuid
-  bookingId         String        @unique @db.Uuid
+  id                String             @id @default(uuid()) @db.Uuid
+  bookingId         String             @unique @db.Uuid
   amountIdr         Int
-  status            PaymentStatus @default(PENDING)
-  providerReference String?       @unique
+  currency          String             @default("IDR") @db.VarChar(3)
+  status            PaymentStatus      @default(PENDING)
+  providerReference String?            @unique
+  idempotencyKey    String?            @unique @db.VarChar(128)
   paidAt            DateTime?
-  createdAt         DateTime      @default(now())
-  booking           Booking       @relation(fields: [bookingId], references: [id])
+  verifiedAt        DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @default(now()) @updatedAt
+  booking           Booking            @relation(fields: [bookingId], references: [id])
+  submissions       PaymentSubmission[]
+  statusHistory     PaymentStatusHistory[]
+  refunds           Refund[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+model PaymentMethod {
+  id            String              @id @default(uuid()) @db.Uuid
+  code          String              @unique @db.VarChar(40)
+  name          String
+  instructions  String
+  requiresProof Boolean             @default(true)
+  active        Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @default(now()) @updatedAt
+  submissions   PaymentSubmission[]
+
+  @@index([active, sortOrder])
+}
+
+model PaymentSubmission {
+  id              String           @id @default(uuid()) @db.Uuid
+  paymentId       String           @db.Uuid
+  methodId        String           @db.Uuid
+  amountIdr       Int
+  currency        String           @default("IDR") @db.VarChar(3)
+  reference       String
+  proofReference  String?
+  status          SubmissionStatus @default(PENDING)
+  rejectionReason String?
+  idempotencyKey  String?          @db.VarChar(128)
+  submittedById   String           @db.Uuid
+  submittedAt     DateTime         @default(now())
+  reviewedById    String?          @db.Uuid
+  reviewedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @default(now()) @updatedAt
+  payment         Payment          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  method          PaymentMethod    @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  submittedBy     User             @relation("PaymentSubmissionsSubmitted", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy      User?            @relation("PaymentSubmissionsReviewed", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@unique([methodId, reference])
+  @@unique([paymentId, idempotencyKey])
+  @@index([paymentId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentId, status])
+}
+
+model PaymentStatusHistory {
+  id          String         @id @default(uuid()) @db.Uuid
+  paymentId   String         @db.Uuid
+  fromStatus  PaymentStatus?
+  toStatus    PaymentStatus
+  changedById String?        @db.Uuid
+  reason      String?
+  createdAt   DateTime       @default(now())
+  payment     Payment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  changedBy   User?          @relation("PaymentStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([paymentId, createdAt])
+}
+
+model Refund {
+  id              String                @id @default(uuid()) @db.Uuid
+  paymentId       String                @db.Uuid
+  amountIdr       Int
+  currency        String                @default("IDR") @db.VarChar(3)
+  status          RefundStatus          @default(REQUESTED)
+  reason          String?
+  rejectionReason String?
+  reference       String?
+  requestedById   String                @db.Uuid
+  decidedById     String?               @db.Uuid
+  processedById   String?               @db.Uuid
+  completedById   String?               @db.Uuid
+  decidedAt       DateTime?
+  processedAt     DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @default(now()) @updatedAt
+  payment         Payment               @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  requestedBy     User                  @relation("RefundsRequested", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy       User?                 @relation("RefundsDecided", fields: [decidedById], references: [id], onDelete: Restrict)
+  processedBy     User?                 @relation("RefundsProcessed", fields: [processedById], references: [id], onDelete: Restrict)
+  completedBy     User?                 @relation("RefundsCompleted", fields: [completedById], references: [id], onDelete: Restrict)
+  statusHistory   RefundStatusHistory[]
+
+  @@index([paymentId, createdAt])
+  @@index([status, createdAt])
+}
+
+model RefundStatusHistory {
+  id          String       @id @default(uuid()) @db.Uuid
+  refundId    String       @db.Uuid
+  fromStatus  RefundStatus?
+  toStatus    RefundStatus
+  changedById String?      @db.Uuid
+  reason      String?
+  createdAt   DateTime     @default(now())
+  refund      Refund       @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  changedBy   User?        @relation("RefundStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([refundId, createdAt])
+}
+
+model FinancePolicy {
+  id                  String     @id @default("default") @db.VarChar(32)
+  refundApproverRoles UserRole[] @default([])
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @default(now()) @updatedAt
 }
 
 model AuditEvent {

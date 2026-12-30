@@ -182,6 +182,9 @@ describe(
             },
           });
           if (bookingIds.size) {
+            await prisma.payment.deleteMany({
+              where: { bookingId: { in: [...bookingIds] } },
+            });
             await prisma.booking.deleteMany({
               where: { id: { in: [...bookingIds] } },
             });

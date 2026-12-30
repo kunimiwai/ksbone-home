@@ -61,3 +61,29 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   CUSTOMER: 'Pelanggan',
   FISIOTERAPIS: 'Fisioterapis',
 };
+
+
+export const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Menunggu',
+  PAID: 'Dibayar',
+  FAILED: 'Gagal',
+  REFUNDED: 'Refund penuh',
+  VERIFIED: 'Terverifikasi',
+  REJECTED: 'Ditolak',
+  CANCELLED: 'Dibatalkan',
+  PARTIALLY_REFUNDED: 'Refund sebagian',
+};
+
+export const SUBMISSION_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Menunggu verifikasi',
+  VERIFIED: 'Terverifikasi',
+  REJECTED: 'Ditolak',
+};
+
+export const REFUND_STATUS_LABELS: Record<string, string> = {
+  REQUESTED: 'Diminta',
+  APPROVED: 'Disetujui',
+  REJECTED: 'Ditolak',
+  PROCESSING: 'Diproses',
+  COMPLETED: 'Selesai',
+};

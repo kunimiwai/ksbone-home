@@ -30,6 +30,9 @@ const SYNTHETIC_IDS = {
   session: '40000000-0000-4000-8000-000000000001',
   encounter: '50000000-0000-4000-8000-000000000001',
   payment: '60000000-0000-4000-8000-000000000001',
+  paymentRequested: '60000000-0000-4000-8000-000000000002',
+  paymentHistory: '61000000-0000-4000-8000-000000000001',
+  paymentRequestedHistory: '61000000-0000-4000-8000-000000000002',
   auditEvent: '70000000-0000-4000-8000-000000000001',
 };
 
@@ -175,6 +178,49 @@ async function seed() {
     update: payment,
     create: payment,
   });
+
+  const paymentRequested = {
+    amountIdr: 0,
+    status: 'PENDING',
+    providerReference: null,
+    paidAt: null,
+  };
+  const seededRequestedPayment = await prisma.payment.upsert({
+    where: { bookingId: id.bookingRequested },
+    update: paymentRequested,
+    create: {
+      id: id.paymentRequested,
+      bookingId: id.bookingRequested,
+      ...paymentRequested,
+    },
+  });
+
+  for (const history of [
+    {
+      id: id.paymentHistory,
+      paymentId: id.payment,
+      fromStatus: null,
+      toStatus: 'PENDING',
+      changedById: null,
+      reason: 'SYNTHETIC_SEED',
+    },
+    {
+      id: id.paymentRequestedHistory,
+      paymentId: seededRequestedPayment.id,
+      fromStatus: null,
+      toStatus: 'PENDING',
+      changedById: null,
+      reason: 'SYNTHETIC_SEED',
+    },
+  ]) {
+    const existingHistory = await prisma.paymentStatusHistory.findFirst({
+      where: { paymentId: history.paymentId },
+      select: { id: true },
+    });
+    if (!existingHistory) {
+      await prisma.paymentStatusHistory.create({ data: history });
+    }
+  }
 
   const auditEvent = {
     id: id.auditEvent,
