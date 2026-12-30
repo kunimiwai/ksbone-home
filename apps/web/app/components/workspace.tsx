@@ -6,9 +6,10 @@ import { useAuth } from '../lib/auth-context';
 import { ROLE_LABELS } from '../lib/format';
 import { isOpsRole } from '../lib/types';
 import { BookingsTab } from './bookings-tab';
+import { ClinicalTab } from './clinical-tab';
 import { ServicesTab } from './services-tab';
 
-type TabKey = 'services' | 'bookings';
+type TabKey = 'services' | 'bookings' | 'clinical';
 
 export function Workspace() {
   const { session, logout } = useAuth();
@@ -86,12 +87,26 @@ export function Workspace() {
             >
               Booking
             </button>
+            <button
+              type="button"
+              className="nav-btn"
+              aria-current={activeTab === 'clinical' ? 'page' : undefined}
+              onClick={() => setActiveTab('clinical')}
+            >
+              Klinik
+            </button>
           </div>
         </nav>
       </header>
 
       <main className="main-wrap">
-        {activeTab === 'services' ? <ServicesTab /> : <BookingsTab />}
+        {activeTab === 'services' ? (
+          <ServicesTab />
+        ) : activeTab === 'bookings' ? (
+          <BookingsTab />
+        ) : (
+          <ClinicalTab />
+        )}
       </main>
     </div>
   );

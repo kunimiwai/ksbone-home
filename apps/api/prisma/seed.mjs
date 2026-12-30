@@ -146,6 +146,10 @@ async function seed() {
   const encounter = {
     id: id.encounter,
     bookingId: id.bookingCompleted,
+    customerId: id.customer,
+    therapistId: id.therapist,
+    status: 'COMPLETED',
+    completedAt: new Date('2030-01-16T10:00:00.000Z'),
     assessment: 'SYNTHETIC PLACEHOLDER TEXT — NO CLINICAL MEANING',
     intervention: 'SYNTHETIC PLACEHOLDER TEXT — NO CLINICAL MEANING',
     response: null,
