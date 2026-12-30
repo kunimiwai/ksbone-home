@@ -1,4 +1,4 @@
-import type { BookingStatus, UserRole } from './types';
+import type { BookingStatus, EncounterStatus, UserRole } from './types';
 
 const idrFormatter = new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -34,6 +34,12 @@ export const STATUS_LABELS: Record<BookingStatus, string> = {
   CONFIRMED: 'Dikonfirmasi',
   ASSIGNED: 'Fisioterapis Ditugaskan',
   IN_PROGRESS: 'Sedang Berjalan',
+  COMPLETED: 'Selesai',
+  CANCELLED: 'Dibatalkan',
+};
+
+export const ENCOUNTER_STATUS_LABELS: Record<EncounterStatus, string> = {
+  IN_PROGRESS: 'Berlangsung',
   COMPLETED: 'Selesai',
   CANCELLED: 'Dibatalkan',
 };

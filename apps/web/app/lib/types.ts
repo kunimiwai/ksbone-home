@@ -96,6 +96,28 @@ export type TherapistOption = {
   fullName: string;
 };
 
+export type EncounterStatus = 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+export type EncounterOperational = {
+  id: string;
+  bookingId: string;
+  customerId: string;
+  therapistId: string;
+  status: EncounterStatus;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  releasedToCustomerAt: string | null;
+  releasedProgressVersion: number | null;
+  booking: {
+    id: string;
+    status: BookingStatus;
+    scheduledAt: string;
+    serviceNameSnapshot: string | null;
+  };
+};
+
 export function isOpsRole(role: UserRole | string | undefined): boolean {
   return role === 'ADMIN' || role === 'SUPERADMIN';
 }

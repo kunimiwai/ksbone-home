@@ -55,6 +55,19 @@ export default function BookingsScreen() {
           ? 'Ketuk booking untuk melihat detail dan mengatur jadwal.'
           : 'Ketuk booking untuk melihat alamat, catatan, dan memperbarui status.'}
       </Subheading>
+      {!isCustomer ? (
+        <Card onPress={() => router.push('/encounters')}>
+          <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+            ENCOUNTER
+          </Text>
+          <Text style={{ color: COLORS.ink, fontSize: 16, fontWeight: '800', marginTop: 6 }}>
+            Encounter Klinis
+          </Text>
+          <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+            Buka daftar encounter untuk mengelola asesmen dan progres.
+          </Text>
+        </Card>
+      ) : null}
       <Button label="Muat Ulang" variant="secondary" onPress={load} loading={loading} />
 
       <StateBox

@@ -131,22 +131,52 @@ export default function HomeScreen() {
                   Lihat booking →
                 </Text>
               </Card>
+              <Card onPress={() => router.push('/progress')}>
+                <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+                  PROGRES
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800', marginTop: 6 }}>
+                  Lihat Progres Rehabilitasi
+                </Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+                  Baca ringkasan progres yang sudah dibagikan oleh fisioterapis Anda.
+                </Text>
+                <Text style={{ color: COLORS.primary, fontSize: 14, fontWeight: '700', marginTop: 12 }}>
+                  Lihat progres →
+                </Text>
+              </Card>
             </>
           ) : (
-            <Card onPress={() => router.push('/bookings')}>
-              <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
-                TUGAS
-              </Text>
-              <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800', marginTop: 6 }}>
-                Booking Ditugaskan
-              </Text>
-              <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
-                Lihat kunjungan yang ditugaskan kepada Anda dan perbarui statusnya.
-              </Text>
-              <Text style={{ color: COLORS.primary, fontSize: 14, fontWeight: '700', marginTop: 12 }}>
-                Lihat daftar →
-              </Text>
-            </Card>
+            <>
+              <Card onPress={() => router.push('/bookings')}>
+                <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+                  TUGAS
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800', marginTop: 6 }}>
+                  Booking Ditugaskan
+                </Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+                  Lihat kunjungan yang ditugaskan kepada Anda dan perbarui statusnya.
+                </Text>
+                <Text style={{ color: COLORS.primary, fontSize: 14, fontWeight: '700', marginTop: 12 }}>
+                  Lihat daftar →
+                </Text>
+              </Card>
+              <Card onPress={() => router.push('/encounters')}>
+                <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+                  ENCOUNTER
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800', marginTop: 6 }}>
+                  Encounter Klinis
+                </Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14, marginTop: 4 }}>
+                  Kelola asesmen, catatan progres, dan status encounter Anda.
+                </Text>
+                <Text style={{ color: COLORS.primary, fontSize: 14, fontWeight: '700', marginTop: 12 }}>
+                  Buka encounter →
+                </Text>
+              </Card>
+            </>
           )}
 
           <Button label="Keluar" variant="secondary" onPress={signOut} />

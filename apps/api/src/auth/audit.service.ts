@@ -3,7 +3,8 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 
-const SENSITIVE_KEY = /pass|token|secret|authorization|cookie|hash/i;
+const SENSITIVE_KEY =
+  /pass|token|secret|authorization|cookie|hash|address|notes|assessment|complaint|history|findings|goals|interventions|outcome|progress|summary|session|response|followUp|follow_up|diagnosis|clinical/i;
 
 function sanitizeValue(value: unknown, seen: WeakSet<object>): unknown {
   if (value === null) return null;

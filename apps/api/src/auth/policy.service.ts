@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { BookingStatus, UserRole } from '@prisma/client';
+import { BookingStatus, EncounterStatus, UserRole } from '@prisma/client';
 
 import { AuditService } from './audit.service';
 import { AuthPrincipal } from './auth.types';
@@ -34,6 +34,13 @@ const STATUS_TRANSITIONS: Record<
     ASSIGNED: ['IN_PROGRESS'],
     IN_PROGRESS: ['COMPLETED'],
   },
+};
+
+type EncounterForPolicy = {
+  id: string;
+  therapistId: string | null;
+  status: EncounterStatus | string;
+  booking: { id: string; customerId: string; therapistId: string | null };
 };
 
 @Injectable()
@@ -211,6 +218,107 @@ export class AccessPolicy {
         booking.id,
         'INVALID_BOOKING_STATUS',
       );
+    }
+  }
+
+  async assertEncounterCreate(
+    actor: AuthPrincipal,
+    booking: { id: string; therapistId: string | null },
+  ): Promise<void> {
+    if (actor.role !== 'FISIOTERAPIS') {
+      return this.deny(actor.id, 'ClinicalEncounter', null, 'ROLE_NOT_ALLOWED');
+    }
+    if (!booking.therapistId || booking.therapistId !== actor.id) {
+      return this.deny(
+        actor.id,
+        'ClinicalEncounter',
+        null,
+        'NOT_ASSIGNED_THERAPIST',
+      );
+    }
+  }
+
+  async assertEncounterTherapist(
+    actor: AuthPrincipal,
+    encounter: EncounterForPolicy,
+  ): Promise<void> {
+    if (actor.role !== 'FISIOTERAPIS') {
+      return this.deny(
+        actor.id,
+        'ClinicalEncounter',
+        encounter.id,
+        'ROLE_NOT_ALLOWED',
+      );
+    }
+    if (
+      encounter.therapistId !== actor.id ||
+      encounter.booking.therapistId !== actor.id
+    ) {
+      return this.deny(
+        actor.id,
+        'ClinicalEncounter',
+        encounter.id,
+        'NOT_RESPONSIBLE_THERAPIST',
+      );
+    }
+  }
+
+  async assertEncounterContentWrite(
+    actor: AuthPrincipal,
+    encounter: EncounterForPolicy,
+  ): Promise<void> {
+    await this.assertEncounterTherapist(actor, encounter);
+    if (encounter.status === 'CANCELLED') {
+      return this.deny(
+        actor.id,
+        'ClinicalEncounter',
+        encounter.id,
+        'ENCOUNTER_CANCELLED',
+      );
+    }
+  }
+
+  async assertEncounterStatusUpdate(
+    actor: AuthPrincipal,
+    encounter: EncounterForPolicy,
+    toStatus: EncounterStatus,
+  ): Promise<void> {
+    await this.assertEncounterTherapist(actor, encounter);
+    if (encounter.status !== 'IN_PROGRESS') {
+      return this.deny(
+        actor.id,
+        'ClinicalEncounter',
+        encounter.id,
+        'INVALID_ENCOUNTER_STATUS',
+      );
+    }
+    if (toStatus !== 'COMPLETED' && toStatus !== 'CANCELLED') {
+      return this.deny(
+        actor.id,
+        'ClinicalEncounter',
+        encounter.id,
+        'INVALID_ENCOUNTER_TRANSITION',
+      );
+    }
+  }
+
+  async assertEncounterOperationalRead(
+    actor: AuthPrincipal,
+    encounterId: string | null = null,
+  ): Promise<void> {
+    if (!ADMIN_ROLES.includes(actor.role)) {
+      return this.deny(
+        actor.id,
+        'ClinicalEncounter',
+        encounterId,
+        'ROLE_NOT_ALLOWED',
+      );
+    }
+  }
+
+  async assertCustomerProgressRead(actor: AuthPrincipal): Promise<void> {
+    if (actor.role !== 'CUSTOMER') {
+      return this.deny(actor.id, 'ClinicalProgress', null, 'ROLE_NOT_ALLOWED');
     }
   }
 

@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BookingStatus, UserRole } from './api';
+import { BookingStatus, EncounterStatus, UserRole } from './api';
 
 export const COLORS = {
   bg: '#F1F7F6',
@@ -82,6 +82,29 @@ export function StatusBadge({ status }: { status: BookingStatus }) {
     <View style={[styles.badge, { backgroundColor: tone.bg }]}>
       <Text style={[styles.badgeText, { color: tone.fg }]}>
         {STATUS_LABELS[status] ?? status}
+      </Text>
+    </View>
+  );
+}
+
+export const ENCOUNTER_STATUS_LABELS: Record<EncounterStatus, string> = {
+  IN_PROGRESS: 'Sedang Berjalan',
+  COMPLETED: 'Selesai',
+  CANCELLED: 'Dibatalkan',
+};
+
+const ENCOUNTER_TONES: Record<EncounterStatus, { bg: string; fg: string }> = {
+  IN_PROGRESS: { bg: '#CCFBF1', fg: '#0F766E' },
+  COMPLETED: { bg: '#DCFCE7', fg: '#166534' },
+  CANCELLED: { bg: '#FEE2E2', fg: '#991B1B' },
+};
+
+export function EncounterStatusBadge({ status }: { status: EncounterStatus }) {
+  const tone = ENCOUNTER_TONES[status] ?? ENCOUNTER_TONES.IN_PROGRESS;
+  return (
+    <View style={[styles.badge, { backgroundColor: tone.bg }]}>
+      <Text style={[styles.badgeText, { color: tone.fg }]}>
+        {ENCOUNTER_STATUS_LABELS[status] ?? status}
       </Text>
     </View>
   );

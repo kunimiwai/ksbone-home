@@ -39,6 +39,12 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum EncounterStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
 model User {
   id                String        @id @default(uuid()) @db.Uuid
   email             String        @unique
@@ -56,6 +62,12 @@ model User {
   bookingStatusChanges  BookingStatusHistory[] @relation("BookingStatusChanges")
   assignmentsMade       Assignment[]           @relation("AssignmentsMade")
   therapistAssignments  Assignment[]           @relation("TherapistAssignments")
+  patientEncounters     ClinicalEncounter[]    @relation("PatientEncounters")
+  therapistEncounters   ClinicalEncounter[]    @relation("TherapistEncounters")
+  encounterReleases     ClinicalEncounter[]    @relation("EncounterReleases")
+  encounterStatusChanges EncounterStatusHistory[] @relation("EncounterStatusChanges")
+  assessmentRevisions   ClinicalAssessmentRevision[] @relation("ClinicalAssessmentAuthors")
+  progressRevisions     ClinicalProgressRevision[]   @relation("ClinicalProgressAuthors")
 }
 
 model AuthSession {
@@ -147,15 +159,84 @@ model Assignment {
 }
 
 model ClinicalEncounter {
-  id           String    @id @default(uuid()) @db.Uuid
-  bookingId    String    @unique @db.Uuid
-  assessment   String
-  intervention String
-  response     String?
-  followUp     String?
-  signedAt     DateTime?
-  createdAt    DateTime  @default(now())
-  booking      Booking   @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  id                      String                      @id @default(uuid()) @db.Uuid
+  bookingId               String                      @unique @db.Uuid
+  customerId              String?                     @db.Uuid
+  therapistId             String?                     @db.Uuid
+  status                  EncounterStatus             @default(IN_PROGRESS)
+  assessment              String?
+  intervention            String?
+  response                String?
+  followUp                String?
+  signedAt                DateTime?
+  statusReason            String?
+  completedAt             DateTime?
+  cancelledAt             DateTime?
+  releasedToCustomerAt    DateTime?
+  releasedById            String?                     @db.Uuid
+  releasedProgressVersion Int?
+  createdAt               DateTime                    @default(now())
+  updatedAt               DateTime                    @default(now()) @updatedAt
+  booking                 Booking                     @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  customer                User?                       @relation("PatientEncounters", fields: [customerId], references: [id], onDelete: Restrict)
+  therapist               User?                       @relation("TherapistEncounters", fields: [therapistId], references: [id], onDelete: Restrict)
+  releasedBy              User?                       @relation("EncounterReleases", fields: [releasedById], references: [id], onDelete: SetNull)
+  statusHistory           EncounterStatusHistory[]
+  assessmentRevisions     ClinicalAssessmentRevision[]
+  progressRevisions       ClinicalProgressRevision[]
+
+  @@index([customerId, status])
+  @@index([therapistId, status])
+}
+
+model EncounterStatusHistory {
+  id          String          @id @default(uuid()) @db.Uuid
+  encounterId String          @db.Uuid
+  fromStatus  EncounterStatus?
+  toStatus    EncounterStatus
+  changedById String?         @db.Uuid
+  reason      String?
+  createdAt   DateTime        @default(now())
+  encounter   ClinicalEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  changedBy   User?           @relation("EncounterStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([encounterId, createdAt])
+}
+
+model ClinicalAssessmentRevision {
+  id                   String            @id @default(uuid()) @db.Uuid
+  encounterId          String            @db.Uuid
+  version              Int
+  chiefComplaint       String?
+  relevantHistory      String?
+  examinationFindings  String?
+  rehabilitationGoals  String?
+  planAndInterventions String?
+  outcomeEvaluation    String?
+  changeReason         String?
+  createdById          String?           @db.Uuid
+  createdAt            DateTime          @default(now())
+  encounter            ClinicalEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  createdBy            User?             @relation("ClinicalAssessmentAuthors", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([encounterId, version])
+  @@index([encounterId, createdAt])
+}
+
+model ClinicalProgressRevision {
+  id             String            @id @default(uuid()) @db.Uuid
+  encounterId    String            @db.Uuid
+  version        Int
+  sessionSummary String
+  followUp       String?
+  changeReason   String?
+  createdById    String?           @db.Uuid
+  createdAt      DateTime          @default(now())
+  encounter      ClinicalEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  createdBy      User?             @relation("ClinicalProgressAuthors", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([encounterId, version])
+  @@index([encounterId, createdAt])
 }
 
 model Payment {

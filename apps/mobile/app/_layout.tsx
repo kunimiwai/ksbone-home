@@ -16,6 +16,14 @@ function AuthGate() {
     const inProtectedArea = segments[0] === 'services' || segments[0] === 'bookings';
     if (inProtectedArea && (!user || !MOBILE_ROLES.includes(user.role))) {
       router.replace('/');
+      return;
+    }
+    if (segments[0] === 'encounters' && (!user || user.role !== 'FISIOTERAPIS')) {
+      router.replace('/');
+      return;
+    }
+    if (segments[0] === 'progress' && (!user || user.role !== 'CUSTOMER')) {
+      router.replace('/');
     }
   }, [user, segments, router]);
 
@@ -40,6 +48,9 @@ export default function RootLayout() {
         <Stack.Screen name="services/[id]" options={{ headerShown: true, title: 'Detail Layanan' }} />
         <Stack.Screen name="bookings/index" options={{ headerShown: true, title: 'Booking' }} />
         <Stack.Screen name="bookings/[id]" options={{ headerShown: true, title: 'Detail Booking' }} />
+        <Stack.Screen name="encounters/index" options={{ headerShown: true, title: 'Encounter Klinis' }} />
+        <Stack.Screen name="encounters/[id]" options={{ headerShown: true, title: 'Detail Encounter' }} />
+        <Stack.Screen name="progress" options={{ headerShown: true, title: 'Progres Rehabilitasi' }} />
       </Stack>
     </AuthProvider>
   );

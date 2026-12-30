@@ -48,6 +48,8 @@ export interface StatusHistoryItem {
 export interface Booking {
   id: string;
   serviceId: string;
+  customerId?: string;
+  therapistId?: string | null;
   scheduledAt: string;
   address: string;
   notes: string | null;
@@ -57,6 +59,91 @@ export interface Booking {
   serviceDurationMinutesSnapshot?: number;
   statusHistory?: StatusHistoryItem[];
   createdAt?: string;
+}
+
+export type EncounterStatus = 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+export interface EncounterBookingRef {
+  id: string;
+  status: BookingStatus;
+  scheduledAt: string;
+  serviceNameSnapshot?: string | null;
+}
+
+export interface EncounterAssessment {
+  id: string;
+  version: number;
+  chiefComplaint?: string | null;
+  relevantHistory?: string | null;
+  examinationFindings?: string | null;
+  rehabilitationGoals?: string | null;
+  planAndInterventions?: string | null;
+  outcomeEvaluation?: string | null;
+  changeReason?: string | null;
+  createdById?: string;
+  createdAt: string;
+}
+
+export interface EncounterProgressNote {
+  id: string;
+  version: number;
+  sessionSummary: string;
+  followUp?: string | null;
+  changeReason?: string | null;
+  createdById?: string;
+  createdAt: string;
+}
+
+export interface EncounterStatusHistoryItem {
+  id: string;
+  fromStatus: EncounterStatus | null;
+  toStatus: EncounterStatus;
+  changedById?: string;
+  reason?: string | null;
+  createdAt: string;
+}
+
+export interface EncounterOperational {
+  id: string;
+  bookingId: string;
+  customerId?: string;
+  therapistId?: string;
+  status: EncounterStatus;
+  createdAt: string;
+  updatedAt?: string;
+  completedAt?: string | null;
+  cancelledAt?: string | null;
+  releasedToCustomerAt?: string | null;
+  releasedProgressVersion?: number | null;
+  booking?: EncounterBookingRef | null;
+  latestAssessmentVersion?: number | null;
+  latestProgressVersion?: number | null;
+}
+
+export interface EncounterDetail extends EncounterOperational {
+  statusReason?: string | null;
+  assessments?: EncounterAssessment[];
+  progressNotes?: EncounterProgressNote[];
+  statusHistory?: EncounterStatusHistoryItem[];
+}
+
+export interface CustomerProgressItem {
+  id: string;
+  bookingId: string;
+  status: EncounterStatus;
+  completedAt?: string | null;
+  releasedToCustomerAt?: string | null;
+  booking?: {
+    id: string;
+    scheduledAt: string;
+    serviceNameSnapshot?: string | null;
+  } | null;
+  progress: {
+    version: number;
+    sessionSummary: string;
+    followUp?: string | null;
+    createdAt: string;
+  };
 }
 
 export class ApiError extends Error {

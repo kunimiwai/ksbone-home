@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, Text, View } from 'react-native';
 
-import { Booking, errorMessage } from '../../lib/api';
+import { Booking, errorMessage, type EncounterOperational } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import {
   Button,
@@ -26,6 +26,7 @@ const CANCELLABLE = ['REQUESTED', 'CONFIRMED', 'ASSIGNED'];
 export default function BookingDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = String(params.id ?? '');
+  const router = useRouter();
   const { user, request } = useAuth();
 
   const [booking, setBooking] = useState<Booking | null>(null);
@@ -119,10 +120,34 @@ export default function BookingDetailScreen() {
     );
   }
 
+  function handleCreateEncounter() {
+    setActionError(null);
+    setSuccess(null);
+    setBusy(true);
+    void (async () => {
+      try {
+        const encounter = await request<EncounterOperational>('/encounters', {
+          method: 'POST',
+          body: JSON.stringify({ bookingId: id }),
+        });
+        router.push({ pathname: '/encounters/[id]', params: { id: encounter.id } });
+      } catch (err) {
+        setActionError(errorMessage(err, 'Gagal membuat encounter. Coba lagi.'));
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }
+
   if (user?.role !== 'CUSTOMER' && user?.role !== 'FISIOTERAPIS') return null;
 
   const isCustomer = user.role === 'CUSTOMER';
   const canCancel = isCustomer && booking ? CANCELLABLE.includes(booking.status) : false;
+  const canCreateEncounter =
+    !isCustomer &&
+    booking &&
+    booking.therapistId === user.id &&
+    (booking.status === 'IN_PROGRESS' || booking.status === 'COMPLETED');
 
   return (
     <Screen>
@@ -162,6 +187,16 @@ export default function BookingDetailScreen() {
 
             {actionError ? <Notice>{actionError}</Notice> : null}
             {success ? <Notice tone="success">{success}</Notice> : null}
+
+            {canCreateEncounter ? (
+              <Card>
+                <Text style={{ color: COLORS.ink, fontSize: 16, fontWeight: '800' }}>Encounter Klinis</Text>
+                <Text style={{ color: COLORS.muted, fontSize: 14, lineHeight: 20, marginTop: 4 }}>
+                  Buat encounter untuk booking ini. Jika encounter sudah ada, sistem akan menolak dan Anda akan melihat pesan.
+                </Text>
+                <Button label="Buat Encounter" loading={busy} onPress={handleCreateEncounter} />
+              </Card>
+            ) : null}
 
             {isCustomer && canCancel ? (
               <Card>
