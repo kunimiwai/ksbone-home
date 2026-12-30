@@ -1,4 +1,11 @@
-import { Body, Controller, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+} from '@nestjs/common';
 
 import { AuthPrincipal } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -9,6 +16,12 @@ import { UsersService } from './users.service';
 @Controller('users')
 export class UsersController {
   constructor(private users: UsersService) {}
+
+  @Get('therapists')
+  @Roles('ADMIN', 'SUPERADMIN')
+  listActiveTherapists(@CurrentUser() user: AuthPrincipal) {
+    return this.users.listActiveTherapists(user);
+  }
 
   @Patch(':id/role')
   @Roles('ADMIN', 'SUPERADMIN')

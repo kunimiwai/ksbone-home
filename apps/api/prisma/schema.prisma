@@ -49,10 +49,13 @@ model User {
   status            UserStatus    @default(PENDING)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
-  sessions          AuthSession[]
-  customerBookings  Booking[]     @relation("CustomerBookings")
-  therapistBookings Booking[]     @relation("TherapistBookings")
-  auditEvents       AuditEvent[]
+  sessions              AuthSession[]
+  customerBookings      Booking[]              @relation("CustomerBookings")
+  therapistBookings     Booking[]              @relation("TherapistBookings")
+  auditEvents           AuditEvent[]
+  bookingStatusChanges  BookingStatusHistory[] @relation("BookingStatusChanges")
+  assignmentsMade       Assignment[]           @relation("AssignmentsMade")
+  therapistAssignments  Assignment[]           @relation("TherapistAssignments")
 }
 
 model AuthSession {
@@ -83,26 +86,64 @@ model Service {
 }
 
 model Booking {
-  id               String             @id @default(uuid()) @db.Uuid
-  customerId       String             @db.Uuid
-  therapistId      String?            @db.Uuid
-  serviceId        String             @db.Uuid
-  scheduledAt      DateTime
-  address          String
-  notes            String?
-  status           BookingStatus      @default(REQUESTED)
-  priceSnapshotIdr Int
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  customer         User               @relation("CustomerBookings", fields: [customerId], references: [id])
-  therapist        User?              @relation("TherapistBookings", fields: [therapistId], references: [id])
-  service          Service            @relation(fields: [serviceId], references: [id])
-  encounter        ClinicalEncounter?
-  payment          Payment?
+  id                             String                 @id @default(uuid()) @db.Uuid
+  customerId                     String                 @db.Uuid
+  therapistId                    String?                @db.Uuid
+  serviceId                      String                 @db.Uuid
+  scheduledAt                    DateTime
+  address                        String
+  notes                          String?
+  status                         BookingStatus          @default(REQUESTED)
+  priceSnapshotIdr               Int
+  serviceNameSnapshot            String?
+  serviceDurationMinutesSnapshot Int?
+  serviceDescriptionSnapshot     String?
+  idempotencyKey                 String?                @db.VarChar(128)
+  createdAt                      DateTime               @default(now())
+  updatedAt                      DateTime               @updatedAt
+  customer                       User                   @relation("CustomerBookings", fields: [customerId], references: [id])
+  therapist                      User?                  @relation("TherapistBookings", fields: [therapistId], references: [id])
+  service                        Service                @relation(fields: [serviceId], references: [id])
+  encounter                      ClinicalEncounter?
+  payment                        Payment?
+  statusHistory                  BookingStatusHistory[]
+  assignments                    Assignment[]
 
+  @@unique([customerId, idempotencyKey])
   @@index([customerId, scheduledAt])
   @@index([therapistId, scheduledAt])
   @@index([serviceId])
+}
+
+model BookingStatusHistory {
+  id          String        @id @default(uuid()) @db.Uuid
+  bookingId   String        @db.Uuid
+  fromStatus  BookingStatus?
+  toStatus    BookingStatus
+  changedById String?       @db.Uuid
+  reason      String?
+  createdAt   DateTime      @default(now())
+  booking     Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  changedBy   User?         @relation("BookingStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([bookingId, createdAt])
+}
+
+model Assignment {
+  id           String    @id @default(uuid()) @db.Uuid
+  bookingId    String    @db.Uuid
+  therapistId  String    @db.Uuid
+  assignedById String?   @db.Uuid
+  reason       String?
+  assignedAt   DateTime  @default(now())
+  endedAt      DateTime?
+  endedReason  String?
+  booking      Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  therapist    User      @relation("TherapistAssignments", fields: [therapistId], references: [id])
+  assignedBy   User?     @relation("AssignmentsMade", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, assignedAt])
+  @@index([therapistId, assignedAt])
 }
 
 model ClinicalEncounter {
