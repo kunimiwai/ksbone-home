@@ -1,0 +1,410 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  FISIOTERAPIS
+  ADMIN
+  FAT
+  MANAGEMENT
+  SUPERADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum BookingStatus {
+  REQUESTED
+  CONFIRMED
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  VERIFIED
+  REJECTED
+  CANCELLED
+  PARTIALLY_REFUNDED
+}
+
+enum SubmissionStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSING
+  COMPLETED
+}
+
+enum EncounterStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id                String        @id @default(uuid()) @db.Uuid
+  email             String        @unique
+  phone             String?       @unique
+  fullName          String
+  passwordHash      String
+  role              UserRole
+  status            UserStatus    @default(PENDING)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  sessions              AuthSession[]
+  customerBookings      Booking[]              @relation("CustomerBookings")
+  therapistBookings     Booking[]              @relation("TherapistBookings")
+  auditEvents           AuditEvent[]
+  bookingStatusChanges  BookingStatusHistory[] @relation("BookingStatusChanges")
+  assignmentsMade       Assignment[]           @relation("AssignmentsMade")
+  therapistAssignments  Assignment[]           @relation("TherapistAssignments")
+  patientEncounters     ClinicalEncounter[]    @relation("PatientEncounters")
+  therapistEncounters   ClinicalEncounter[]    @relation("TherapistEncounters")
+  encounterReleases     ClinicalEncounter[]    @relation("EncounterReleases")
+  encounterStatusChanges EncounterStatusHistory[] @relation("EncounterStatusChanges")
+  assessmentRevisions   ClinicalAssessmentRevision[] @relation("ClinicalAssessmentAuthors")
+  progressRevisions     ClinicalProgressRevision[]   @relation("ClinicalProgressAuthors")
+  paymentSubmissionsSubmitted PaymentSubmission[] @relation("PaymentSubmissionsSubmitted")
+  paymentSubmissionsReviewed  PaymentSubmission[] @relation("PaymentSubmissionsReviewed")
+  paymentStatusChanges        PaymentStatusHistory[] @relation("PaymentStatusChanges")
+  refundsRequested            Refund[] @relation("RefundsRequested")
+  refundsDecided              Refund[] @relation("RefundsDecided")
+  refundsProcessed            Refund[] @relation("RefundsProcessed")
+  refundsCompleted            Refund[] @relation("RefundsCompleted")
+  refundStatusChanges         RefundStatusHistory[] @relation("RefundStatusChanges")
+}
+
+model AuthSession {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  tokenHash         String    @unique
+  previousTokenHash String?   @unique
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  lastUsedAt        DateTime?
+  userAgent         String?
+  createdAt         DateTime  @default(now())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Service {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String
+  description     String?
+  durationMinutes Int
+  priceIdr        Int
+  active          Boolean   @default(true)
+  bookings        Booking[]
+  createdAt       DateTime  @default(now())
+}
+
+model Booking {
+  id                             String                 @id @default(uuid()) @db.Uuid
+  customerId                     String                 @db.Uuid
+  therapistId                    String?                @db.Uuid
+  serviceId                      String                 @db.Uuid
+  scheduledAt                    DateTime
+  address                        String
+  notes                          String?
+  status                         BookingStatus          @default(REQUESTED)
+  priceSnapshotIdr               Int
+  serviceNameSnapshot            String?
+  serviceDurationMinutesSnapshot Int?
+  serviceDescriptionSnapshot     String?
+  idempotencyKey                 String?                @db.VarChar(128)
+  createdAt                      DateTime               @default(now())
+  updatedAt                      DateTime               @updatedAt
+  customer                       User                   @relation("CustomerBookings", fields: [customerId], references: [id])
+  therapist                      User?                  @relation("TherapistBookings", fields: [therapistId], references: [id])
+  service                        Service                @relation(fields: [serviceId], references: [id])
+  encounter                      ClinicalEncounter?
+  payment                        Payment?
+  statusHistory                  BookingStatusHistory[]
+  assignments                    Assignment[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, scheduledAt])
+  @@index([therapistId, scheduledAt])
+  @@index([serviceId])
+}
+
+model BookingStatusHistory {
+  id          String        @id @default(uuid()) @db.Uuid
+  bookingId   String        @db.Uuid
+  fromStatus  BookingStatus?
+  toStatus    BookingStatus
+  changedById String?       @db.Uuid
+  reason      String?
+  createdAt   DateTime      @default(now())
+  booking     Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  changedBy   User?         @relation("BookingStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([bookingId, createdAt])
+}
+
+model Assignment {
+  id           String    @id @default(uuid()) @db.Uuid
+  bookingId    String    @db.Uuid
+  therapistId  String    @db.Uuid
+  assignedById String?   @db.Uuid
+  reason       String?
+  assignedAt   DateTime  @default(now())
+  endedAt      DateTime?
+  endedReason  String?
+  booking      Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  therapist    User      @relation("TherapistAssignments", fields: [therapistId], references: [id])
+  assignedBy   User?     @relation("AssignmentsMade", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, assignedAt])
+  @@index([therapistId, assignedAt])
+}
+
+model ClinicalEncounter {
+  id                      String                      @id @default(uuid()) @db.Uuid
+  bookingId               String                      @unique @db.Uuid
+  customerId              String?                     @db.Uuid
+  therapistId             String?                     @db.Uuid
+  status                  EncounterStatus             @default(IN_PROGRESS)
+  assessment              String?
+  intervention            String?
+  response                String?
+  followUp                String?
+  signedAt                DateTime?
+  statusReason            String?
+  completedAt             DateTime?
+  cancelledAt             DateTime?
+  releasedToCustomerAt    DateTime?
+  releasedById            String?                     @db.Uuid
+  releasedProgressVersion Int?
+  createdAt               DateTime                    @default(now())
+  updatedAt               DateTime                    @default(now()) @updatedAt
+  booking                 Booking                     @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  customer                User?                       @relation("PatientEncounters", fields: [customerId], references: [id], onDelete: Restrict)
+  therapist               User?                       @relation("TherapistEncounters", fields: [therapistId], references: [id], onDelete: Restrict)
+  releasedBy              User?                       @relation("EncounterReleases", fields: [releasedById], references: [id], onDelete: SetNull)
+  statusHistory           EncounterStatusHistory[]
+  assessmentRevisions     ClinicalAssessmentRevision[]
+  progressRevisions       ClinicalProgressRevision[]
+
+  @@index([customerId, status])
+  @@index([therapistId, status])
+}
+
+model EncounterStatusHistory {
+  id          String          @id @default(uuid()) @db.Uuid
+  encounterId String          @db.Uuid
+  fromStatus  EncounterStatus?
+  toStatus    EncounterStatus
+  changedById String?         @db.Uuid
+  reason      String?
+  createdAt   DateTime        @default(now())
+  encounter   ClinicalEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  changedBy   User?           @relation("EncounterStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([encounterId, createdAt])
+}
+
+model ClinicalAssessmentRevision {
+  id                   String            @id @default(uuid()) @db.Uuid
+  encounterId          String            @db.Uuid
+  version              Int
+  chiefComplaint       String?
+  relevantHistory      String?
+  examinationFindings  String?
+  rehabilitationGoals  String?
+  planAndInterventions String?
+  outcomeEvaluation    String?
+  changeReason         String?
+  createdById          String?           @db.Uuid
+  createdAt            DateTime          @default(now())
+  encounter            ClinicalEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  createdBy            User?             @relation("ClinicalAssessmentAuthors", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([encounterId, version])
+  @@index([encounterId, createdAt])
+}
+
+model ClinicalProgressRevision {
+  id             String            @id @default(uuid()) @db.Uuid
+  encounterId    String            @db.Uuid
+  version        Int
+  sessionSummary String
+  followUp       String?
+  changeReason   String?
+  createdById    String?           @db.Uuid
+  createdAt      DateTime          @default(now())
+  encounter      ClinicalEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  createdBy      User?             @relation("ClinicalProgressAuthors", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([encounterId, version])
+  @@index([encounterId, createdAt])
+}
+
+model Payment {
+  id                String             @id @default(uuid()) @db.Uuid
+  bookingId         String             @unique @db.Uuid
+  amountIdr         Int
+  currency          String             @default("IDR") @db.VarChar(3)
+  status            PaymentStatus      @default(PENDING)
+  providerReference String?            @unique
+  idempotencyKey    String?            @unique @db.VarChar(128)
+  paidAt            DateTime?
+  verifiedAt        DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @default(now()) @updatedAt
+  booking           Booking            @relation(fields: [bookingId], references: [id])
+  submissions       PaymentSubmission[]
+  statusHistory     PaymentStatusHistory[]
+  refunds           Refund[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+model PaymentMethod {
+  id            String              @id @default(uuid()) @db.Uuid
+  code          String              @unique @db.VarChar(40)
+  name          String
+  instructions  String
+  requiresProof Boolean             @default(true)
+  active        Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @default(now()) @updatedAt
+  submissions   PaymentSubmission[]
+
+  @@index([active, sortOrder])
+}
+
+model PaymentSubmission {
+  id              String           @id @default(uuid()) @db.Uuid
+  paymentId       String           @db.Uuid
+  methodId        String           @db.Uuid
+  amountIdr       Int
+  currency        String           @default("IDR") @db.VarChar(3)
+  reference       String
+  proofReference  String?
+  status          SubmissionStatus @default(PENDING)
+  rejectionReason String?
+  idempotencyKey  String?          @db.VarChar(128)
+  submittedById   String           @db.Uuid
+  submittedAt     DateTime         @default(now())
+  reviewedById    String?          @db.Uuid
+  reviewedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @default(now()) @updatedAt
+  payment         Payment          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  method          PaymentMethod    @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  submittedBy     User             @relation("PaymentSubmissionsSubmitted", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy      User?            @relation("PaymentSubmissionsReviewed", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@unique([methodId, reference])
+  @@unique([paymentId, idempotencyKey])
+  @@index([paymentId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentId, status])
+}
+
+model PaymentStatusHistory {
+  id          String         @id @default(uuid()) @db.Uuid
+  paymentId   String         @db.Uuid
+  fromStatus  PaymentStatus?
+  toStatus    PaymentStatus
+  changedById String?        @db.Uuid
+  reason      String?
+  createdAt   DateTime       @default(now())
+  payment     Payment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  changedBy   User?          @relation("PaymentStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([paymentId, createdAt])
+}
+
+model Refund {
+  id              String                @id @default(uuid()) @db.Uuid
+  paymentId       String                @db.Uuid
+  amountIdr       Int
+  currency        String                @default("IDR") @db.VarChar(3)
+  status          RefundStatus          @default(REQUESTED)
+  reason          String?
+  rejectionReason String?
+  reference       String?
+  requestedById   String                @db.Uuid
+  decidedById     String?               @db.Uuid
+  processedById   String?               @db.Uuid
+  completedById   String?               @db.Uuid
+  decidedAt       DateTime?
+  processedAt     DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @default(now()) @updatedAt
+  payment         Payment               @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  requestedBy     User                  @relation("RefundsRequested", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy       User?                 @relation("RefundsDecided", fields: [decidedById], references: [id], onDelete: Restrict)
+  processedBy     User?                 @relation("RefundsProcessed", fields: [processedById], references: [id], onDelete: Restrict)
+  completedBy     User?                 @relation("RefundsCompleted", fields: [completedById], references: [id], onDelete: Restrict)
+  statusHistory   RefundStatusHistory[]
+
+  @@index([paymentId, createdAt])
+  @@index([status, createdAt])
+}
+
+model RefundStatusHistory {
+  id          String       @id @default(uuid()) @db.Uuid
+  refundId    String       @db.Uuid
+  fromStatus  RefundStatus?
+  toStatus    RefundStatus
+  changedById String?      @db.Uuid
+  reason      String?
+  createdAt   DateTime     @default(now())
+  refund      Refund       @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  changedBy   User?        @relation("RefundStatusChanges", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([refundId, createdAt])
+}
+
+model FinancePolicy {
+  id                  String     @id @default("default") @db.VarChar(32)
+  refundApproverRoles UserRole[] @default([])
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @default(now()) @updatedAt
+}
+
+model AuditEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @db.Uuid
+  action       String
+  resourceType String
+  resourceId   String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  actor        User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([resourceType, resourceId])
+}
